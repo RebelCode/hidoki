@@ -54,7 +54,8 @@ const readers: Record<string, { size: number; read: (text: string) => unknown }>
   oneLine: { size: FEED, read: (t) => oneLine(t, 200) },
 };
 
-const tooSlow = 500;
+// A GitHub runner takes about three times as long as a laptop. A pattern that backtracks still takes far longer.
+const tooSlow = process.env.CI ? 1500 : 500;
 // CPU time, so a busy machine doesn't count against the reader.
 const cpuMs = () => {
   const { user, system } = process.cpuUsage();
