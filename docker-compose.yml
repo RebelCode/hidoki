@@ -1,0 +1,31 @@
+services:
+  hidoki:
+    image: ${HIDOKI_IMAGE:-ghcr.io/rebelcode/hidoki:latest}
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${HIDOKI_HOST_BIND:-127.0.0.1}:${HIDOKI_HOST_PORT:-8080}:8080"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HIDOKI_DATA_DIR: /data
+      HIDOKI_PORT: "8080"
+    volumes:
+      - hidoki-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    mem_limit: 1g
+    pids_limit: 256
+
+volumes:
+  hidoki-data:
+    # An install from before the rename keeps its data in its old volume: set HIDOKI_DATA_VOLUME
+    # in .env to that name (docker volume ls) before upgrading.
+    name: ${HIDOKI_DATA_VOLUME:-hidoki-data}

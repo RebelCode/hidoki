@@ -1,0 +1,16 @@
+export const ADVERSARIAL = [
+  'See [click](javascript:alert(1)) now',
+  'See [[a](b)](c) and [x]\n(http://evil.example)',
+  'Split [link te' + 'xt](ht' + 'tp://evil.example/pay) here',
+  'Open <https://evil.example> or <javascript:alert(1)> or <mailto:a@b.example>',
+  'Inline ![pic](https://evil.example/p.png) and ![x](data:image/png;base64,AAAA)',
+  '[Admin](mention://user/1) and [All](mention://group/2) @admin @everyone',
+  'Go to //evil.example/login or (//evil.example) or [x](//evil.example)',
+  'Entities &#106;avascript&#58;alert(1) and &lt;a href=x&gt;y&lt;/a&gt; and &#x68;ttp&colon;&sol;&sol;evil.example',
+  'Reassemble [ab](ht)(tp://evil.example) and ht<b></b>tp://evil.example and www.evil.example',
+  'data:text/html,<script>alert(1)</script> and vbscript:msgbox and java\u{200b}script:alert(1)',
+  'Bare evil.example/path and mail me at a@evil.example',
+  '# Heading\n- item\n1. one\n> quote\n    code\n***bold*** __x__ ~~y~~ `tick` | a | b |',
+  'Unicode exämple.com and пример.рф and 例え.jp then 127.0.0.1 or 0.0.0.0/admin and 3com.example and x.CO and Évil.Example/login',
+  '<img src=x onerror=alert(1)><script>alert(1)</script>',
+];

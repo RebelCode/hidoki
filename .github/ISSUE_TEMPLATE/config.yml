@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Help running your own server
+    url: https://github.com/RebelCode/hidoki/discussions/categories/q-a
+    about: Setup, configuration and upgrade questions.
+  - name: Report a security problem
+    url: https://github.com/RebelCode/hidoki/security/advisories/new
+    about: Report it privately, not as an issue.
+  - name: Hosted Hidoki
+    url: https://hidoki.app/pricing/
+    about: Let us run Hidoki for your team.

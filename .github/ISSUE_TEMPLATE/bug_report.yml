@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in Hidoki doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a channel
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The image tag from `docker compose images hidoki`, or the commit if you built from source.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Docker image
+        - Built from source with Docker
+        - Without Docker
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Browser or app
+      placeholder: Firefox on Windows, the iPhone app, ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log
+      description: The end of `docker compose logs --tail 200 hidoki`. Remove email addresses, tokens and hostnames first.
+      render: text

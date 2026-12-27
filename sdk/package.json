@@ -1,0 +1,18 @@
+{
+  "name": "@hidoki/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript client for the Hidoki API",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "generate": "node scripts/generate.ts",
+    "test": "node --test 'src/**/*.test.ts'",
+    "typecheck": "tsc --noEmit",
+    "docs": "node scripts/docs.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
