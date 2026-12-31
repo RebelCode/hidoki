@@ -280,6 +280,16 @@ test('blocking is not written to the workspace audit log, even with a workspace-
   assert.equal(one<{ n: number }>(t.db, "SELECT count(*) AS n FROM audit_log WHERE operation_id IN ('blockUser', 'unblockUser') AND workspace_id IS NOT NULL")!.n, 0);
 });
 
+test('unblocking is logged only when it removes a block', async () => {
+  const w = await world(t);
+  const logged = () => all<{ id: number }>(t.db, "SELECT target_id AS id FROM audit_log WHERE operation_id = 'unblockUser'").map((r) => r.id);
+  assert.equal((await w.bob.del('/me/blocks/987654321')).status, 204);
+  assert.deepEqual(logged(), []);
+  await w.bob.put(`/me/blocks/${w.ids.cara}`);
+  assert.equal((await w.bob.del(`/me/blocks/${w.ids.cara}`)).status, 204);
+  assert.deepEqual(logged(), [w.ids.cara]);
+});
+
 test('group conversations can still include someone who blocked the creator', async () => {
   const w = await world(t);
   await w.bob.put(`/me/blocks/${w.ids.cara}`);

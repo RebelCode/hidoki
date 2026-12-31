@@ -123,15 +123,16 @@ test('deleting a team removes its data, files, search rows and Twist sync, and n
   assert.deepEqual(audit.map((r) => ({ ...r })), [{ workspace_id: null, target_id: w.ws }], 'the record of the deletion survives, tied to no team');
 });
 
-test('a deleted team leaves no history for a team that later reuses its id', async () => {
+test('a deleted team leaves no history for a team that has its id', async () => {
   const w = await withPasswords();
   const solo = createWorkspace(t.db, 'Solo', w.ids.admin);
   const channel = (t.db.prepare('SELECT default_channel_id AS c FROM workspaces WHERE id = ?').get(solo) as { c: number }).c;
   await newThread(w.admin, channel, { title: 'Secret plan' });
   assert.equal((await w.admin.post(`/workspaces/${solo}/delete`, { password: PASSWORD })).status, 200);
   assert.equal(count('SELECT count(*) AS n FROM audit_log WHERE workspace_id = ?', solo), 0);
+  run(t.db, 'UPDATE id_marks SET highest_deleted = 0');
   const again = createWorkspace(t.db, 'Fresh', w.ids.admin);
-  assert.equal(again, solo, 'control: the id is handed out again');
+  assert.equal(again, solo, 'control: with its mark gone, the id is handed out again');
   assert.equal(count('SELECT count(*) AS n FROM events WHERE workspace_id = ? AND thread_id IS NOT NULL', again), 0);
   assert.equal(count('SELECT count(*) AS n FROM search WHERE workspace_id = ?', again), 0);
 });
@@ -300,7 +301,7 @@ test('deleting an account removes its Google and Apple logins and sign-ins in fl
   assert.equal(count('SELECT count(*) AS n FROM email_in_addresses WHERE target_id IN (?, ?)', bobs.id, caras.id), 2, 'a team that stays keeps its addresses, including the one Bob opened');
 });
 
-test('a team that reuses a deleted team\'s id starts with what any new team starts with', async () => {
+test('a team that has a deleted team\'s id starts with what any new team starts with', async () => {
   const w = await withPasswords();
   const solo = createWorkspace(t.db, 'Solo', w.ids.admin);
   const channel = (t.db.prepare('SELECT default_channel_id AS c FROM workspaces WHERE id = ?').get(solo) as { c: number }).c;
@@ -310,8 +311,9 @@ test('a team that reuses a deleted team\'s id starts with what any new team star
   assert.ok(snapshot(solo).threads > 0 && snapshot(solo).reactions > 0, 'control: the team has content');
   assert.ok(count("SELECT count(*) AS n FROM search WHERE workspace_id = ? AND (title LIKE '%secret%' OR body LIKE '%secret%')", solo) > 0, 'control: and it is searchable');
   assert.equal((await w.admin.post(`/workspaces/${solo}/delete`, { password: PASSWORD })).status, 200);
+  run(t.db, 'UPDATE id_marks SET highest_deleted = 0');
   const again = createWorkspace(t.db, 'Fresh', w.ids.admin);
-  assert.equal(again, solo, 'control: the id is handed out again');
+  assert.equal(again, solo, 'control: with its mark gone, the id is handed out again');
   const control = createWorkspace(t.db, 'Control', w.ids.admin);
   assert.deepEqual(snapshot(again), snapshot(control));
   assert.equal(count("SELECT count(*) AS n FROM threads WHERE title = 'Secret plan'"), 0);

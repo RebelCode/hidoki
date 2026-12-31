@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { constants, renameSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { all, nextId, now, one, run, tx, type DB } from '../../db/db.ts';
+import { all, highestId, isUnusedId, nextId, now, one, run, tx, type DB } from '../../db/db.ts';
 import type { FileRow, Role } from '../../db/rows.ts';
 import { conflict } from '../../errors.ts';
 import { canSeeChannel, canSeeConversation, visibleUserIdsForChannel, visibleUserIdsForConversation, workspaceRole, workspaceUserIds } from '../../permissions.ts';
@@ -267,7 +267,7 @@ function createIdMap(db: DB, workspaceId: number, exporter: number | null) {
     if (!s) reserved.set(table, (s = new Set()));
     return s;
   };
-  const taken = (table: string, id: number) => res(table).has(id) || !!one(db, 'SELECT 1 FROM ' + table + ' WHERE id = ?', id);
+  const taken = (table: string, id: number) => res(table).has(id) || !isUnusedId(db, table, id);
   const reserve = (kind: Kind, sourceId: number, local: number) => {
     const table = TABLES[kind];
     res(table).add(local);
@@ -288,23 +288,19 @@ function createIdMap(db: DB, workspaceId: number, exporter: number | null) {
       const pending: number[] = [];
       for (const id of sourceIds) {
         if (mapped(kind, id) !== undefined) continue;
-        if (Number.isSafeInteger(id) && id > 0 && !taken(table, id)) reserve(kind, id, id);
+        if (!taken(table, id)) reserve(kind, id, id);
         else pending.push(id);
       }
       for (const id of pending) {
         if (mapped(kind, id) !== undefined) continue;
-        let max = maxes.get(table) ?? 0;
-        max = Math.max(max, one<{ m: number }>(db, 'SELECT coalesce(max(id), 0) AS m FROM ' + table)!.m);
-        let next = max + 1;
-        while (taken(table, next)) next++;
-        reserve(kind, id, next);
+        reserve(kind, id, Math.max(maxes.get(table) ?? 0, highestId(db, table)) + 1);
       }
     },
     // The local id to write a row under, called in the transaction that writes it. People post while an
-    // import runs, so an id set aside for a new row earlier can be taken by now; it then gets another.
+    // import runs, so an id set aside for a new row earlier can be used by now; it then gets another.
     claim(kind: Kind, sourceId: number): number {
       const local = mapped(kind, sourceId)!;
-      if (!self.isNew(kind, sourceId) || !one(db, 'SELECT 1 FROM ' + TABLES[kind] + ' WHERE id = ?', local)) return local;
+      if (!self.isNew(kind, sourceId) || isUnusedId(db, TABLES[kind], local)) return local;
       bucket(fresh, kind).delete(sourceId);
       self.allocate(kind, [sourceId]);
       return mapped(kind, sourceId)!;
@@ -496,9 +492,7 @@ export async function loadTwistDump(db: DB, opts: LoadOptions): Promise<LoadResu
       "SELECT m.workspace_id AS w FROM import_id_map m JOIN workspaces x ON x.id = m.workspace_id WHERE m.source = ? AND m.kind = 'workspace' AND m.source_id = ? AND m.created = 1",
       SOURCE, ws.id);
     if (previous.length > 1) throw new Error('This Twist workspace was imported into workspaces ' + previous.map((r) => r.w).join(', ') + '; pass the one to update');
-    wsId = previous[0]?.w ?? (one(db, 'SELECT 1 FROM workspaces WHERE id = ?', ws.id)
-      ? one<{ m: number }>(db, 'SELECT coalesce(max(id), 0) + 1 AS m FROM workspaces')!.m
-      : ws.id);
+    wsId = previous[0]?.w ?? tx(db, () => nextId(db, 'workspaces', ws.id));
   }
   assertTwistSyncOff(db, wsId);
   if (dmOnly && !one(db, "SELECT 1 FROM import_id_map WHERE source = ? AND workspace_id = ? AND kind = 'workspace' AND source_id = ?", SOURCE, wsId, ws.id)) {

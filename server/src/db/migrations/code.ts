@@ -1224,4 +1224,75 @@ export const codeMigrations: CodeMigration[] = [
       }
     },
   },
+  {
+    // The highest id among each table's deleted rows, so that nextId never gives one out again: approvals,
+    // runs, saved items and others name rows without a foreign key, and would take the new row for the old.
+    // Triggers keep it, so it counts every delete, cascades and an older server's included. It starts at
+    // the highest id something still names whose row is gone, going only by what the server writes after
+    // finding the row: a number that anyone could send would use up the ids. One over 2^40 (db.ts takes no
+    // id from elsewhere above that either) doesn't count here. A delete always does. A later migration that
+    // rebuilds one of these tables has to make its trigger again.
+    version: 132,
+    name: 'id_marks',
+    up(db) {
+      const columns: Record<string, string> = {
+        workspace_id: 'workspaces', channel_id: 'channels', default_channel_id: 'channels', thread_id: 'threads', last_thread_id: 'threads', comment_id: 'comments',
+        conversation_id: 'conversations', user_id: 'users', actor_user_id: 'users', creator: 'users', created_by: 'users', requested_by: 'users',
+      };
+      const lists: Record<string, string> = { channel_ids: 'channels', conversation_ids: 'conversations', groups: 'groups', default_groups: 'groups' };
+      const pairs = [['target_type', 'target_id'], ['object_type', 'object_id'], ['source_type', 'source_id'], ['kind', 'local_id'], ['kind', 'target_id']] as const;
+      const types: Record<string, string> = {
+        workspace: 'workspaces', channel: 'channels', thread: 'threads', comment: 'comments', conversation: 'conversations', message: 'conversation_messages',
+        group: 'groups', user: 'users', agent: 'users', member: 'users', invite: 'invites', push_subscription: 'push_subscriptions', import_job: 'import_jobs',
+      };
+      // A call held for approval: what it's aimed at and, for a move, where to and which threads. The rest of
+      // its body isn't checked until it runs, and a custom request holds whatever was sent.
+      const target: Record<string, string> = { workspaceId: 'workspaces', channelId: 'channels', conversationId: 'conversations' };
+      const filter: Record<string, string> = { channelId: 'channels', threadId: 'threads', conversationId: 'conversations' };
+
+      const named = new Map(['users', 'api_tokens', 'workspaces', 'invites', 'groups', 'channels', 'threads', 'comments', 'conversations',
+        'conversation_messages', 'mentions', 'incoming_webhooks', 'outgoing_webhooks', 'push_subscriptions', 'import_jobs'].map((table) => [table, [] as string[]]));
+      const add = (table: string, sql: string) => named.get(table)!.push(sql);
+      const valid = (column: string) => `CASE WHEN json_valid(${column}) THEN ${column} END`;
+      const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
+      for (const { name } of all<{ name: string }>(db, "SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'")) {
+        const has = new Set(all<{ name: string }>(db, `PRAGMA table_info(${quoted(name)})`).map((c) => c.name));
+        for (const [column, table] of Object.entries(columns)) if (has.has(column)) add(table, `SELECT ${column} AS id FROM ${quoted(name)}`);
+        for (const [column, table] of Object.entries(lists)) {
+          if (has.has(column)) add(table, `SELECT j.value AS id FROM ${quoted(name)} t, json_each(${valid(`t.${column}`)}) j WHERE t.${column} != '[]'`);
+        }
+        for (const [type, id] of pairs) {
+          // Unblocking someone used to log the number it was sent, whether or not anyone had it.
+          const but = name === 'audit_log' ? " AND operation_id != 'unblockUser'" : '';
+          if (has.has(type) && has.has(id)) for (const [value, table] of Object.entries(types)) add(table, `SELECT ${id} AS id FROM ${quoted(name)} WHERE ${type} = '${value}'${but}`);
+        }
+      }
+      const command = valid('command');
+      for (const [type, table] of Object.entries(types)) {
+        add(table, `SELECT json_extract(${command}, '$.target.id') AS id FROM approvals WHERE kind = 'gated' AND json_extract(${command}, '$.target.type') = '${type}'`);
+      }
+      for (const [key, table] of Object.entries(target)) add(table, `SELECT json_extract(${command}, '$.target.${key}') AS id FROM approvals WHERE kind = 'gated'`);
+      const moves = "kind = 'gated' AND operation_id IN ('moveThread', 'bulkMoveThreads')";
+      add('channels', `SELECT json_extract(${command}, '$.body.channelId') AS id FROM approvals WHERE ${moves}`);
+      add('threads', `SELECT j.value AS id FROM approvals, json_each(${command}, '$.body.threadIds') j WHERE ${moves}`);
+      for (const [key, table] of Object.entries(filter)) add(table, `SELECT json_extract(${valid('filter')}, '$.${key}') AS id FROM webhook_endpoints`);
+      // Who may approve: { users, groups }, or several of those in { all }.
+      for (const name of ['approval_policies', 'approvals']) {
+        for (const key of ['users', 'groups']) add(key, `SELECT j.value AS id FROM ${name} t, json_tree(${valid('t.approvers')}) j WHERE j.path LIKE '%.${key}'`);
+      }
+
+      db.exec('CREATE TABLE IF NOT EXISTS id_marks (table_name TEXT PRIMARY KEY, highest_deleted INTEGER NOT NULL) WITHOUT ROWID');
+      for (const [table, refs] of named) {
+        // One at a time: SQLite limits how many selects a union takes.
+        const gone = refs.map((sql) => one<{ id: number | null }>(db,
+          `SELECT max(id) AS id FROM (${sql}) WHERE typeof(id) = 'integer' AND id BETWEEN 1 AND ${2 ** 40} AND id NOT IN (SELECT id FROM ${table})`)!.id ?? 0);
+        run(db, `INSERT INTO id_marks (table_name, highest_deleted) VALUES (?, ?)
+          ON CONFLICT(table_name) DO UPDATE SET highest_deleted = max(highest_deleted, excluded.highest_deleted)`, table, Math.max(0, ...gone));
+        db.exec(`CREATE TRIGGER IF NOT EXISTS id_mark_${table} AFTER DELETE ON ${table}
+          WHEN OLD.id > (SELECT highest_deleted FROM id_marks WHERE table_name = '${table}') BEGIN
+            UPDATE id_marks SET highest_deleted = OLD.id WHERE table_name = '${table}';
+          END`);
+      }
+    },
+  },
 ];

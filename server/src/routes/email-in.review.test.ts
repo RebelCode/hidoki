@@ -78,8 +78,9 @@ test('an address goes with its thread, channel or conversation, so a later one w
   assert.equal(addresses(), 2);
 
   run(t.db, 'DELETE FROM threads WHERE id = ?', w.thread.id);
+  run(t.db, 'UPDATE id_marks SET highest_deleted = 0');
   const reused = (await w.admin.post(`/channels/${w.channel.id}/threads`, { title: 'New', content: 'x' })).json.thread;
-  assert.equal(reused.id, w.thread.id, 'control: the thread id is handed out again');
+  assert.equal(reused.id, w.thread.id, 'control: with its mark gone, the thread id is handed out again');
   assert.equal((await deliver(letter(threadAddr))).status, 404);
   assert.equal(comments(reused.id), 0);
 

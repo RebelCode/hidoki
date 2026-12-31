@@ -1,4 +1,4 @@
-import { all, now, one, run, tx } from '../../db/db.ts';
+import { all, nextId, now, one, run, tx } from '../../db/db.ts';
 import { absentIn, afterHole, holesBetween, mergeRanges, rangesFor, readByIndex, sizeOf, without, type Range } from '../../importers/twist/by-index.ts';
 import { keepMaskPicture } from '../../importers/twist/mask-pictures.ts';
 import { visibleUserIdsForConversation, visibleUserIdsForThread } from '../../permissions.ts';
@@ -338,18 +338,18 @@ function insertPost(ctx: SyncCtx, kind: HistoryKind, localId: number, p: Any, po
   const mask = maskOf(ctx, p.system_message);
   const system = systemOf(ctx, p.system_message);
   const shared = [creator, content, p.posted_ts ?? 0, p.last_edited_ts ?? null, position, mask && JSON.stringify(mask), JSON.stringify(attachmentsIn(p.attachments)), system];
-  let id: number;
+  const id = nextId(db, POSTS[kind].table);
   if (kind === 'message') {
-    id = Number(run(db,
+    run(db,
       `INSERT INTO conversation_messages (id, conversation_id, workspace_id, creator, content, posted_at, last_edited_at, obj_index, mask, attachments, system_message)
-       VALUES ((SELECT coalesce(max(id), 0) + 1 FROM conversation_messages), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, localId, wsId, ...shared).lastInsertRowid);
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, localId, wsId, ...shared);
     indexMessage(db, { id, workspace_id: wsId, conversation_id: localId, content });
   } else {
     const channelId = one<{ c: number }>(db, 'SELECT channel_id AS c FROM threads WHERE id = ?', localId)!.c;
-    id = Number(run(db,
+    run(db,
       `INSERT INTO comments (id, thread_id, channel_id, workspace_id, creator, content, posted_at, last_edited_at, obj_index, mask, attachments, system_message, recipients, groups)
-       VALUES ((SELECT coalesce(max(id), 0) + 1 FROM comments), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, localId, channelId, wsId, ...shared,
-      JSON.stringify(localUsers(ctx, p.recipients, activeMembers(ctx))), JSON.stringify(localGroups(ctx, p.groups))).lastInsertRowid);
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, localId, channelId, wsId, ...shared,
+      JSON.stringify(localUsers(ctx, p.recipients, activeMembers(ctx))), JSON.stringify(localGroups(ctx, p.groups)));
     indexComment(db, { id, workspace_id: wsId, channel_id: channelId, content });
     if (!system) run(db, 'UPDATE threads SET comment_count = comment_count + 1 WHERE id = ?', localId);
     if (!system && creator !== null) run(db, 'INSERT OR IGNORE INTO thread_participants (thread_id, user_id) VALUES (?, ?)', localId, creator);

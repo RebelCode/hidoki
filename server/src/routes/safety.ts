@@ -92,9 +92,12 @@ const unblockUser = defineRoute({
   handler: (ctx) => {
     const { db } = ctx.deps;
     const me = ctx.user!;
+    const target = ctx.input.params.userId;
+    ctx.authorize({ type: 'user', id: me.id });
+    if (!one(db, 'SELECT 1 FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?', me.id, target)) return ctx.c.body(null, 204);
     ctx.mutate({ type: 'user', id: me.id }, () => {
-      run(db, 'DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?', me.id, ctx.input.params.userId);
-      noteAudit(ctx.requestId, { targetType: 'user', targetId: ctx.input.params.userId, workspaceId: null });
+      run(db, 'DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?', me.id, target);
+      noteAudit(ctx.requestId, { targetType: 'user', targetId: target, workspaceId: null });
     });
     return ctx.c.body(null, 204);
   },

@@ -87,10 +87,27 @@ const ID_TABLES = new Set([
   'push_subscriptions', 'import_jobs',
 ]);
 
-export function nextId(db: DB, table: string): number {
+// An id from elsewhere is taken only up to here, far above any of Twist's and far below the highest whole
+// number JavaScript holds exactly, so one absurd number in an export can't use up the ids there are.
+const MAX_OUTSIDE_ID = 2 ** 40;
+
+// The highest id a row of this table has or had: migration 132 keeps the highest of the deleted ones.
+export function highestId(db: DB, table: string): number {
+  return one<{ id: number }>(db,
+    `SELECT max(coalesce((SELECT max(id) FROM ${table}), 0), highest_deleted) AS id FROM id_marks WHERE table_name = ?`, table)!.id;
+}
+
+// Whether an id from elsewhere can be a new row's. One below a deleted row's may have been used too.
+export function isUnusedId(db: DB, table: string, id: number): boolean {
+  return Number.isSafeInteger(id) && id > 0 && id <= MAX_OUTSIDE_ID
+    && !one(db, `SELECT 1 FROM ${table} WHERE id = ? UNION ALL SELECT 1 FROM id_marks WHERE table_name = ? AND highest_deleted >= ?`, id, table, id);
+}
+
+// An id no row of the table has or had. preferred, an id from elsewhere, is used if it's one of those.
+export function nextId(db: DB, table: string, preferred?: number): number {
   if (!ID_TABLES.has(table)) throw new Error(`nextId: unknown table ${table}`);
   if (!db.isTransaction) throw new Error('nextId must run inside a write transaction');
-  return (one<{ id: number }>(db, `SELECT coalesce(max(id), 0) + 1 AS id FROM ${table}`) as { id: number }).id;
+  return preferred !== undefined && isUnusedId(db, table, preferred) ? preferred : highestId(db, table) + 1;
 }
 
 export function getSetting(db: DB, key: string): string | null {

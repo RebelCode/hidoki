@@ -1,4 +1,4 @@
-import { all, jsonParse, now, one, run, tx, type DB } from '../../db/db.ts';
+import { all, jsonParse, nextId, now, one, run, tx, type DB } from '../../db/db.ts';
 import type { ChannelRow } from '../../db/rows.ts';
 import type { Deps } from '../../http.ts';
 import { readByIndex } from '../../importers/twist/by-index.ts';
@@ -88,11 +88,6 @@ const SEP = ' ';
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const ids = (v: unknown) => (Array.isArray(v) ? v.filter(num) : []);
 const bool = (v: unknown) => (v ? 1 : 0);
-
-export function allocId(db: DB, table: string, preferred: number): number {
-  if (Number.isSafeInteger(preferred) && preferred > 0 && !one(db, `SELECT 1 FROM ${table} WHERE id = ?`, preferred)) return preferred;
-  return one<{ id: number }>(db, `SELECT coalesce(max(id), 0) + 1 AS id FROM ${table}`)!.id;
-}
 
 // Not complete: rows older than stuckAt weren't read. full says it stopped at the page limit; otherwise
 // more rows share the second stuckAt than one page holds.
@@ -233,7 +228,7 @@ export async function ensureUsers(ctx: SyncCtx, twistIds: Iterable<unknown>): Pr
         (match.pending && !one(ctx.db, 'SELECT 1 FROM workspace_users WHERE user_id = ?', match.id)));
       let local = linkable ? match.id : ownPlaceholder(ctx.db, ctx.wsId, placeholderEmail, email);
       if (local === undefined) {
-        local = allocId(ctx.db, 'users', u.id);
+        local = nextId(ctx.db, 'users', u.id);
         const name = String(u.name || u.short_name || email || placeholderEmail).trim();
         run(ctx.db,
           'INSERT INTO users (id, email, claim_email, name, short_name, password_hash, timezone, profession, bot, pending, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, 1, ?)',
@@ -845,7 +840,7 @@ function ensureConversation(ctx: SyncCtx, v: Any): number | null {
     }
     return m.local_id;
   }
-  const id = allocId(ctx.db, 'conversations', v.id);
+  const id = nextId(ctx.db, 'conversations', v.id);
   const created = v.created_ts ?? now();
   run(ctx.db, 'INSERT INTO conversations (id, workspace_id, title, private, creator, created_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     id, ctx.wsId, v.title || null, v.private === false ? 0 : 1, localUser(ctx, v.creator), created, created);
