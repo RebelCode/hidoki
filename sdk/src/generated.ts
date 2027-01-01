@@ -266,6 +266,11 @@ export interface Operations {
   listIntegrations: { input: { params: { ws: number } }; response: { object: "list"; data: ({ object: "integration"; provider: "github" | "notion"; connected: boolean; account: string | null; connectedAt: (number) | (null); connectedBy: (number) | (null) })[]; nextCursor: null } };
   disconnectIntegration: { input: { params: { ws: number; provider: "github" | "notion" } }; response: { object: "integration"; provider: "github" | "notion"; connected: boolean; account: string | null; connectedAt: (number) | (null); connectedBy: (number) | (null) } };
   connectIntegration: { input: { params: { ws: number; provider: "github" | "notion" }; body: { token: string } }; response: { object: "integration"; provider: "github" | "notion"; connected: boolean; account: string | null; connectedAt: (number) | (null); connectedBy: (number) | (null) } };
+  listGithubEventRepos: { input: { params: { ws: number } }; response: { object: "list"; data: ({ object: "github_event_repo"; id: number; workspaceId: number; channelId: number; repo: string; url: string; events: ("pull_requests" | "reviews" | "issues" | "comments" | "releases" | "builds")[]; paused: boolean; status: "waiting" | "ok" | "on_hold" | "paused"; onHold: ("author_removed" | "not_allowed" | "not_member" | "archived" | "read_only" | "secret_holder_left") | (null); lastDeliveryAt: (number) | (null); createdBy: (number) | (null); createdAt: number })[]; nextCursor: null } };
+  addGithubEventRepo: { input: { params: { ws: number }; body: { repo: string; channelId: number; events?: ("pull_requests" | "reviews" | "issues" | "comments" | "releases" | "builds")[] } }; response: { object: "github_event_repo"; id: number; workspaceId: number; channelId: number; repo: string; url: string; events: ("pull_requests" | "reviews" | "issues" | "comments" | "releases" | "builds")[]; paused: boolean; status: "waiting" | "ok" | "on_hold" | "paused"; onHold: ("author_removed" | "not_allowed" | "not_member" | "archived" | "read_only" | "secret_holder_left") | (null); lastDeliveryAt: (number) | (null); createdBy: (number) | (null); createdAt: number; payloadUrl: string | null; secret: string | null; secretShownOnce?: true } };
+  removeGithubEventRepo: { input: { params: { ws: number; id: number } }; response: { ok: true } };
+  updateGithubEventRepo: { input: { params: { ws: number; id: number }; body: { channelId?: number; events?: ("pull_requests" | "reviews" | "issues" | "comments" | "releases" | "builds")[]; paused?: boolean } }; response: { object: "github_event_repo"; id: number; workspaceId: number; channelId: number; repo: string; url: string; events: ("pull_requests" | "reviews" | "issues" | "comments" | "releases" | "builds")[]; paused: boolean; status: "waiting" | "ok" | "on_hold" | "paused"; onHold: ("author_removed" | "not_allowed" | "not_member" | "archived" | "read_only" | "secret_holder_left") | (null); lastDeliveryAt: (number) | (null); createdBy: (number) | (null); createdAt: number } };
+  replaceGithubEventSecret: { input: { params: { ws: number; id: number } }; response: { object: "github_event_repo"; id: number; workspaceId: number; channelId: number; repo: string; url: string; events: ("pull_requests" | "reviews" | "issues" | "comments" | "releases" | "builds")[]; paused: boolean; status: "waiting" | "ok" | "on_hold" | "paused"; onHold: ("author_removed" | "not_allowed" | "not_member" | "archived" | "read_only" | "secret_holder_left") | (null); lastDeliveryAt: (number) | (null); createdBy: (number) | (null); createdAt: number; secret: string | null; secretShownOnce?: true } };
   listGithubRepos: { input: { params: { ws: number } }; response: { object: "list"; data: ({ fullName: string; private: boolean })[]; nextCursor: null } };
   listChannelNotionDestinations: { input: { params: { ws: number } }; response: { object: "list"; data: ({ object: "notion_destination"; channelId: number; kind: "page" | "data_source"; id: string; title: string; setBy: (number) | (null); setAt: number })[]; nextCursor: null } };
   listNotionDestinations: { input: { params: { ws: number }; query?: { query?: string | number } }; response: { object: "list"; data: ({ kind: "page" | "data_source"; id: string; title: string })[]; nextCursor: null } };
@@ -4137,6 +4142,92 @@ export const OPERATIONS: Record<OperationId, { method: 'GET' | 'POST' | 'PUT' | 
     },
     "query": [],
     "body": true,
+    "list": false,
+    "scopes": [
+      "apps:admin"
+    ]
+  },
+  "listGithubEventRepos": {
+    "method": "GET",
+    "path": "/workspaces/{ws}/integrations/github-events/repos",
+    "params": [
+      "ws"
+    ],
+    "paramTypes": {
+      "ws": "integer"
+    },
+    "query": [],
+    "body": false,
+    "list": true,
+    "scopes": [
+      "apps:admin"
+    ]
+  },
+  "addGithubEventRepo": {
+    "method": "POST",
+    "path": "/workspaces/{ws}/integrations/github-events/repos",
+    "params": [
+      "ws"
+    ],
+    "paramTypes": {
+      "ws": "integer"
+    },
+    "query": [],
+    "body": true,
+    "list": false,
+    "scopes": [
+      "apps:admin"
+    ]
+  },
+  "removeGithubEventRepo": {
+    "method": "DELETE",
+    "path": "/workspaces/{ws}/integrations/github-events/repos/{id}",
+    "params": [
+      "ws",
+      "id"
+    ],
+    "paramTypes": {
+      "ws": "integer",
+      "id": "integer"
+    },
+    "query": [],
+    "body": false,
+    "list": false,
+    "scopes": [
+      "apps:admin"
+    ]
+  },
+  "updateGithubEventRepo": {
+    "method": "PATCH",
+    "path": "/workspaces/{ws}/integrations/github-events/repos/{id}",
+    "params": [
+      "ws",
+      "id"
+    ],
+    "paramTypes": {
+      "ws": "integer",
+      "id": "integer"
+    },
+    "query": [],
+    "body": true,
+    "list": false,
+    "scopes": [
+      "apps:admin"
+    ]
+  },
+  "replaceGithubEventSecret": {
+    "method": "POST",
+    "path": "/workspaces/{ws}/integrations/github-events/repos/{id}/secret",
+    "params": [
+      "ws",
+      "id"
+    ],
+    "paramTypes": {
+      "ws": "integer",
+      "id": "integer"
+    },
+    "query": [],
+    "body": false,
     "list": false,
     "scopes": [
       "apps:admin"

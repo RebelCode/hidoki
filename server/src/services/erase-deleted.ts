@@ -115,7 +115,7 @@ function erasePost(db: DB, p: Due, at: number, period: number): void {
       AND json_extract(system_message, '$.type') = 'GITHUB_ISSUE' AND json_extract(system_message, '$.commentId') = ?`, p.thread_id, id);
   }
   if (kind === 'thread') {
-    for (const table of ['polls', 'follow_ups', 'notification_digest', 'github_issue_links', 'thread_notion_pages']) run(db, `DELETE FROM ${table} WHERE thread_id = ?`, id);
+    for (const table of ['polls', 'follow_ups', 'notification_digest', 'github_issue_links', 'github_items', 'thread_notion_pages']) run(db, `DELETE FROM ${table} WHERE thread_id = ?`, id);
     run(db, "DELETE FROM email_in_addresses WHERE kind = 'thread' AND target_id = ?", id);
   }
   // The files it carried or named have waited as long as the post did, unless another post let go of

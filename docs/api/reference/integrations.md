@@ -228,6 +228,117 @@ curl -X PUT "$HIDOKI_URL/api/v1/workspaces/1/integrations/github" \
 await hidoki.call('connectIntegration', { params: { ws: 1, provider: "github" }, body: {"token":"tokenxxxxxxxxxxxxxxx"} });
 ```
 
+## listGithubEventRepos
+
+The GitHub repositories whose activity goes to a channel, and when each was last heard from. Admins see all of them, a member their own
+
+`GET /api/v1/workspaces/{ws}/integrations/github-events/repos` · scopes: `apps:admin`
+
+| Parameter | In | Type | |
+|---|---|---|---|
+| `ws` | path | integer | required |
+
+```sh
+curl -X GET "$HIDOKI_URL/api/v1/workspaces/1/integrations/github-events/repos" \
+  -H "Authorization: Bearer $HIDOKI_TOKEN" \
+  -H "Hidoki-Version: 2026-11-24"
+```
+
+```ts
+await hidoki.call('listGithubEventRepos', { params: { ws: 1 } });
+```
+
+## addGithubEventRepo
+
+Post a GitHub repository's activity to a channel. The answer has the payload URL and the secret for the repository's webhook, both shown once
+
+`POST /api/v1/workspaces/{ws}/integrations/github-events/repos` · scopes: `apps:admin`
+
+| Parameter | In | Type | |
+|---|---|---|---|
+| `ws` | path | integer | required |
+
+Body fields: `repo` (required), `channelId` (required), `events`
+
+```sh
+curl -X POST "$HIDOKI_URL/api/v1/workspaces/1/integrations/github-events/repos" \
+  -H "Authorization: Bearer $HIDOKI_TOKEN" \
+  -H "Hidoki-Version: 2026-11-24" \
+  -H "Content-Type: application/json" \
+  -d '{"repo":"repo","channelId":1}'
+```
+
+```ts
+await hidoki.call('addGithubEventRepo', { params: { ws: 1 }, body: {"repo":"repo","channelId":1} });
+```
+
+## removeGithubEventRepo
+
+Stop posting a GitHub repository's activity to its channel. Threads it already posted stay
+
+`DELETE /api/v1/workspaces/{ws}/integrations/github-events/repos/{id}` · scopes: `apps:admin`
+
+| Parameter | In | Type | |
+|---|---|---|---|
+| `ws` | path | integer | required |
+| `id` | path | integer | required |
+
+```sh
+curl -X DELETE "$HIDOKI_URL/api/v1/workspaces/1/integrations/github-events/repos/1" \
+  -H "Authorization: Bearer $HIDOKI_TOKEN" \
+  -H "Hidoki-Version: 2026-11-24"
+```
+
+```ts
+await hidoki.call('removeGithubEventRepo', { params: { ws: 1, id: 1 } });
+```
+
+## updateGithubEventRepo
+
+Pause or resume a GitHub repository's posts, move them to another channel, or choose what is posted. It posts for whoever changed it last
+
+`PATCH /api/v1/workspaces/{ws}/integrations/github-events/repos/{id}` · scopes: `apps:admin`
+
+| Parameter | In | Type | |
+|---|---|---|---|
+| `ws` | path | integer | required |
+| `id` | path | integer | required |
+
+Body fields: `channelId`, `events`, `paused`
+
+```sh
+curl -X PATCH "$HIDOKI_URL/api/v1/workspaces/1/integrations/github-events/repos/1" \
+  -H "Authorization: Bearer $HIDOKI_TOKEN" \
+  -H "Hidoki-Version: 2026-11-24" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+```ts
+await hidoki.call('updateGithubEventRepo', { params: { ws: 1, id: 1 }, body: {} });
+```
+
+## replaceGithubEventSecret
+
+Make a new secret for a GitHub repository's webhook, shown once. The old one stops working at once, and the payload URL stays the same. From then on it posts for whoever made it
+
+`POST /api/v1/workspaces/{ws}/integrations/github-events/repos/{id}/secret` · scopes: `apps:admin`
+
+| Parameter | In | Type | |
+|---|---|---|---|
+| `ws` | path | integer | required |
+| `id` | path | integer | required |
+
+```sh
+curl -X POST "$HIDOKI_URL/api/v1/workspaces/1/integrations/github-events/repos/1/secret" \
+  -H "Authorization: Bearer $HIDOKI_TOKEN" \
+  -H "Hidoki-Version: 2026-11-24"
+```
+
+```ts
+await hidoki.call('replaceGithubEventSecret', { params: { ws: 1, id: 1 } });
+```
+
 ## listGithubRepos
 
 Repositories the connected GitHub token can file issues in

@@ -11,6 +11,7 @@ import { ConfirmDialog, CopyField, ResourceView, Section, formatDate, useResourc
 import { joinList, t } from '../../i18n/index.ts';
 import { Connections } from './Connections.tsx';
 import { WordpressOrg } from './WordpressOrg.tsx';
+import { GithubEvents } from './GithubEvents.tsx';
 
 
 function Incoming({ ws }: { ws: Id }) {
@@ -225,6 +226,7 @@ export function Integrations({ ws }: { ws: Id }) {
     <div className="stack-l">
       <Connections ws={ws} />
       <WordpressOrg ws={ws} />
+      <GithubEvents key={ws} ws={ws} />
       <Incoming ws={ws} />
       <Outgoing ws={ws} />
     </div>

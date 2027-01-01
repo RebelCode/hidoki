@@ -2177,7 +2177,18 @@ a.item-title:hover { text-decoration: underline; }
 .item-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
 .item-warning { color: var(--warning-fg); }
 .item-row > .icon:has(~ .item-main .item-warning) { color: var(--warning-fg); }
-.wporg-edit { flex: 1 1 100%; min-inline-size: 0; }
+.wporg-edit, .gh-edit { flex: 1 1 100%; min-inline-size: 0; }
+.gh-row .item-main { min-inline-size: 0; overflow-wrap: anywhere; }
+/* Once they wrap under the text, the buttons line up with it rather than with the status icon. */
+.gh-row .item-actions { padding-inline-start: calc(1.15em + var(--space-3)); }
+/* In pairs, so that four too wide for a line fold two and two, in even columns. */
+.gh-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); flex: 1 1 auto; }
+.gh-edit > .item-title, .gh-setup-title { overflow-wrap: anywhere; }
+.gh-setup-title { font-size: var(--text-m); }
+.dialog-head h2 { min-inline-size: 0; overflow-wrap: anywhere; }
+.gh-steps { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: 1.25rem; font-size: var(--text-s); overflow-wrap: anywhere; }
+.gh-setup-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-3); }
+.gh-setup-end > p { margin-inline-end: auto; }
 
 /* Outgoing webhook grants and delivery log */
 .grant-box { display: grid; align-content: start; min-inline-size: 0; max-block-size: 14rem; margin: 0; padding: var(--space-1) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); overflow-y: auto; overscroll-behavior: contain; }

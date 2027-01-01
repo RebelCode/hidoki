@@ -1,5 +1,6 @@
 import type { Attachment, BillingInfo, Channel, Comment, Conversation, FollowUp, FollowUpTargetType, LinkPreview, Message, Part, Poll, PollInput, PostInput, Reactions, RecurrenceRule, RecurringThread, SavedItem, ScheduledPost, Thread, ThreadTemplate } from '../api/types.ts';
 import { deviceZone } from '../lib/laterTimes.ts';
+import { EVENT_GROUPS, type GithubRepo as ListedRepo } from '../views/admin/githubEvents.ts';
 import { fillDate, nextOccurrence } from '../lib/recurrence.ts';
 import { mentionedUserIds, toPlainText } from '../lib/mentions.ts';
 import { showsUnread } from '../lib/unread.ts';
@@ -17,6 +18,9 @@ export interface MockResponse {
 }
 
 type Emit = (type: string, data: unknown) => void;
+type GithubRepo = ListedRepo & { object: 'github_event_repo' };
+// The hold is kept apart from what's said of it, and pingAt is when a new one is first heard from.
+type MockRepo = GithubRepo & { hold: GithubRepo['onHold']; pingAt?: number };
 
 class HttpError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -112,6 +116,7 @@ export class MockServer {
   recurring: RecurringThread[] = [];
   // Follow-ups, as the server keeps them (overdue and dueToday worked out on this device).
   followUps: FollowUp[] = [];
+  githubRepos: MockRepo[] = [];
   // The AI is on (capabilities.butler): ?mockAi=1.
   ai = false;
 
@@ -126,7 +131,102 @@ export class MockServer {
       this.seedPolls();
       this.seedRecurring();
       this.seedFollowUps();
+      this.seedGithubRepos();
     }
+  }
+
+  private seedGithubRepos(): void {
+    const at = now();
+    const repo = (id: number, name: string, channelId: number, over: Partial<MockRepo>): MockRepo => ({
+      object: 'github_event_repo', id, workspaceId: 1, channelId, repo: name, url: 'https://github.com/' + name, events: ['pull_requests', 'reviews', 'issues', 'releases', 'builds'],
+      paused: false, status: 'ok', onHold: null, hold: null, lastDeliveryAt: at - 600, createdBy: 1, createdAt: at - 86_400, ...over,
+    });
+    this.githubRepos = [
+      repo(1, 'acme/api', 6, {}),
+      repo(2, 'acme/mobile', 2, { lastDeliveryAt: null }),
+      repo(3, 'acme/website', 2, { hold: 'secret_holder_left', events: ['releases'] }),
+    ];
+  }
+
+  private githubEventRoute(method: string, path: string, b: Record<string, unknown>): unknown {
+    const found = /^\/workspaces\/(\d+)\/integrations\/github-events\/repos(?:\/(\d+)(\/secret)?)?$/.exec(path);
+    if (!found) return undefined;
+    const [, ws, id, secret] = found;
+    const me = this.me();
+    const own = (r: GithubRepo) => r.workspaceId === Number(ws) && (me.role === 'ADMIN' || r.createdBy === me.id);
+    const mayInstall = () => {
+      if (me.role !== 'ADMIN' && (this.db.workspace as { preventIntegrations?: boolean }).preventIntegrations) throw new HttpError(403, 'forbidden', 'Admins only');
+    };
+    const visible = (channelId: number) => {
+      const c = this.db.channels.find((x) => x.id === channelId);
+      if (!c || (!c.public && !c.isMember)) throw new HttpError(404, 'not_found', 'Not found');
+      return c;
+    };
+    const open = (channelId: number) => {
+      if (visible(channelId).archived) throw new HttpError(409, 'archived', 'This channel is archived');
+    };
+    const free = (channelId: number, repo: string, but?: number) => {
+      if (this.githubRepos.some((r) => r.id !== but && r.channelId === channelId && r.repo.toLowerCase() === repo.toLowerCase())) {
+        throw new HttpError(409, 'github_events_exists', 'This repository already posts to that channel');
+      }
+    };
+    const groups = (picked: unknown) => {
+      const events = EVENT_GROUPS.filter((g) => (picked as string[]).includes(g));
+      if (!events.length) throw new HttpError(422, 'validation_error', 'Pick something to post');
+      return events;
+    };
+    const token = () => crypto.randomUUID().replaceAll('-', '');
+    // What the API says of one: a paused repository isn't held, and a new one hears GitHub's ping a few seconds in.
+    const json = ({ hold, pingAt, ...r }: MockRepo): GithubRepo => {
+      const lastDeliveryAt = r.lastDeliveryAt ?? (pingAt !== undefined && now() >= pingAt ? pingAt : null);
+      const onHold = r.paused ? null : hold;
+      return { ...r, lastDeliveryAt, onHold, status: r.paused ? 'paused' : onHold ? 'on_hold' : lastDeliveryAt === null ? 'waiting' : 'ok' };
+    };
+    if (!id) {
+      if (method === 'GET') return { object: 'list', data: structuredClone(this.githubRepos.filter(own).map(json)), nextCursor: null };
+      mayInstall();
+      const channelId = Number(b.channelId);
+      open(channelId);
+      // As repoFrom in the server reads it.
+      const text = String(b.repo).trim();
+      const name = (/^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/]+\/[^/?#]+)/i.exec(text)?.[1] ?? text).replace(/\.git$/i, '');
+      if (!/^[\w-]{1,100}\/(?!\.{1,2}$)[\w.-]{1,100}$/.test(name)) throw new HttpError(400, 'github_repo_name', 'Enter the repository as owner/name, or paste its address on GitHub');
+      if (this.githubRepos.filter((r) => r.workspaceId === Number(ws)).length >= 50) throw new HttpError(409, 'too_many_github_events', 'A workspace can follow up to 50 repositories');
+      free(channelId, name);
+      const added: MockRepo = {
+        object: 'github_event_repo', id: Math.max(0, ...this.githubRepos.map((r) => r.id)) + 1, workspaceId: Number(ws), channelId, repo: name, url: 'https://github.com/' + name,
+        events: groups(b.events ?? EVENT_GROUPS.filter((g) => g !== 'comments')), paused: false, status: 'waiting', onHold: null, hold: null,
+        lastDeliveryAt: null, createdBy: me.id, createdAt: now(), pingAt: now() + 8,
+      };
+      this.githubRepos.push(added);
+      return { ...json(added), payloadUrl: 'https://chat.example.com/api/v1/hooks/github/' + token(), secret: token() };
+    }
+    if (method !== 'DELETE') mayInstall();
+    const repo = this.githubRepos.find((r) => r.id === Number(id) && own(r));
+    if (!repo) throw new HttpError(404, 'not_found', 'Not found');
+    if (secret) {
+      visible(repo.channelId);
+      // Whoever makes it vouches for the posts, which clears every hold that is about a person.
+      if (repo.hold !== 'archived' && repo.hold !== 'read_only') repo.hold = null;
+      repo.createdBy = me.id;
+      return { ...json(repo), secret: token() };
+    }
+    if (method === 'DELETE') {
+      this.githubRepos = this.githubRepos.filter((r) => r !== repo);
+      return { ok: true };
+    }
+    const channelId = b.channelId === undefined ? repo.channelId : Number(b.channelId);
+    const paused = (b.paused as boolean | undefined) ?? repo.paused;
+    if (!paused || b.channelId !== undefined) open(channelId);
+    if (channelId !== repo.channelId) free(channelId, repo.repo, repo.id);
+    if (repo.hold === 'archived' && channelId !== repo.channelId) repo.hold = null;
+    Object.assign(repo, { channelId, paused, events: b.events === undefined ? repo.events : groups(b.events) });
+    // Left unpaused, it posts for whoever changed it, though the secret stays with who was shown it.
+    if (!paused) {
+      repo.createdBy = me.id;
+      if (repo.hold === 'author_removed' || repo.hold === 'not_allowed' || repo.hold === 'not_member') repo.hold = null;
+    }
+    return json(repo);
   }
 
   // Removed previews, by post, so Undo can bring them back.
@@ -959,6 +1059,9 @@ export class MockServer {
     if (this.scenario === 'error' && method === 'GET' && !/\/(users|groups|unread)$/.test(path)) {
       throw new HttpError(503, 'unavailable', 'The server is temporarily unavailable.');
     }
+
+    const githubEvents = this.githubEventRoute(method, path, b);
+    if (githubEvents !== undefined) return githubEvents;
 
     let r;
     if (is('GET', /^\/workspaces\/\d+\/users$/)) return { users: this.db.users };

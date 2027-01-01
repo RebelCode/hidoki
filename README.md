@@ -16,6 +16,7 @@
 - Inbox grouping by date, channel, reason or priority, unread and mention filters, quiet threads and a priority view
 - AI summaries when you close a thread, when a butler model is set and a workspace admin has turned AI on
 - GitHub issues and Notion pages from a thread, connected by an admin under Integrations
+- Pull requests, reviews, issues, releases and failed builds of a GitHub repository, each item as a thread in the channel you pick ([docs/github-events.md](docs/github-events.md))
 - New WordPress.org support topics and reviews of a plugin, each as a thread in the channel you pick ([docs/wordpress-org.md](docs/wordpress-org.md))
 - File uploads, visible only to people who can see the post they're attached to
 - Realtime updates over WebSocket

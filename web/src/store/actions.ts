@@ -23,6 +23,7 @@ import { localStore, rememberTourDone } from '../lib/tour.ts';
 import { loadScheduled, noteScheduledEvent } from './scheduled.ts';
 import { loadSavedItems, savedDetails, savedPatchOf } from './later.ts';
 import { loadOpenFollowUps } from './followUps.ts';
+import { forgetShownOnce } from './shownOnce.ts';
 
 onPaymentRequired(() => void syncReadOnly());
 
@@ -57,6 +58,7 @@ export function resetSession(auth: State['auth'] = 'anon'): void {
   keptUnread.clear();
   starChanges.clear();
   failedInputs.clear();
+  forgetShownOnce();
   setState(() => ({ ...initialState(), auth }));
 }
 

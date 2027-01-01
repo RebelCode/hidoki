@@ -85,7 +85,7 @@ async function fingerprintOf(c: Context, entry: RouteEntry): Promise<string> {
   return sha256(JSON.stringify([entry.spec.operationId, path, canonical(c.req.query()), input]));
 }
 
-const SECRET_FIELD = /^(token|secret|client_?secret|access_?token|refresh_?token|password|signing_?secret)$/i;
+const SECRET_FIELD = /^(token|secret|client_?secret|access_?token|refresh_?token|password|signing_?secret|payload_?url)$/i;
 const SECRET_VALUE = new RegExp(`^(${TOKEN_PREFIX}_[a-z]{3}_|whsec_)`);
 
 // Stored responses never hold secrets: a credential or webhook secret is nulled, and the body says

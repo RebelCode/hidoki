@@ -13,6 +13,7 @@ const EXPECTED_TABLES = [
   'password_resets', 'push_subscriptions', 'reactions', 'saved_items', 'search', 'sessions', 'settings', 'signups', 'thread_participants',
   'scheduled_posts', 'follow_ups', 'thread_user_state', 'threads', 'users', 'workspace_users', 'workspaces', 'thread_templates', 'recurring_threads',
   'polls', 'poll_options', 'poll_votes', 'wporg_plugins', 'wporg_subscriptions', 'wporg_posts',
+  'github_subscriptions', 'github_items', 'github_deliveries',
 ];
 
 test('migrate creates the full schema on an empty database', () => {
@@ -359,6 +360,26 @@ test('migration 118 adds the WordPress.org tables to an existing database, and t
     INSERT INTO wporg_posts (subscription_id, topic, published_at) VALUES (1, 'a', 0);
     DELETE FROM workspaces WHERE id = 1`);
   for (const table of ['wporg_subscriptions', 'wporg_posts']) assert.equal(all(db, `SELECT * FROM ${table}`).length, 0, table);
+});
+
+test('migration 130 adds the GitHub event tables to an existing database, and they go with their team and threads', () => {
+  const db = openDb(':memory:');
+  migrate(db);
+  db.exec('DROP TABLE github_deliveries; DROP TABLE github_items; DROP TABLE github_subscriptions; DELETE FROM schema_migrations WHERE version = 130');
+  assert.deepEqual(migrate(db).applied, [130]);
+  db.exec('DELETE FROM schema_migrations WHERE version = 130');
+  assert.deepEqual(migrate(db).applied, [130], 'running it again does no harm');
+  db.exec(`INSERT INTO workspaces (id, name, created_at) VALUES (1, 'W', 0);
+    INSERT INTO users (id, email, name, kind, created_at) VALUES (1, 'a@example.com', 'A', 'human', 0);
+    INSERT INTO channels (id, workspace_id, name, creator, created_at) VALUES (1, 1, 'C', 1, 0);
+    INSERT INTO threads (id, workspace_id, channel_id, creator, title, content, posted_at, last_updated_at) VALUES (5, 1, 1, 1, 'T', '', 0, 0);
+    INSERT INTO github_subscriptions (id, workspace_id, channel_id, repo, events, token_hash, secret, user_id, created_at, updated_at) VALUES (1, 1, 1, 'acme/web', '[]', 'h', 's', 1, 0, 0);
+    INSERT INTO github_items (subscription_id, item, thread_id) VALUES (1, '#1', 5), (1, '#2', 6);
+    INSERT INTO github_deliveries (subscription_id, delivery, digest, received_at) VALUES (1, 'a', 'b', 0);
+    DELETE FROM threads WHERE id = 5`);
+  assert.deepEqual(all<{ item: string }>(db, 'SELECT item FROM github_items').map((r) => r.item), ['#2']);
+  db.exec('DELETE FROM workspaces WHERE id = 1');
+  for (const table of ['github_subscriptions', 'github_items', 'github_deliveries']) assert.equal(all(db, `SELECT * FROM ${table}`).length, 0, table);
 });
 
 test('migrations 104 and 105 add what queued posts were made with to an existing database', () => {

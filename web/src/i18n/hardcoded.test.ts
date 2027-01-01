@@ -15,6 +15,11 @@ const ALLOWED_STRINGS = new Set<string>([
   'views/admin/Integrations.tsx: {"content":"All checks are green."}',
   'lib/markdown.ts: noopener noreferrer',
   'ui/Markdown.tsx: noopener noreferrer',
+  // GitHub's webhook form is in English for everyone.
+  'views/admin/githubEvents.ts: Pull requests',
+  'views/admin/githubEvents.ts: Pull request reviews',
+  'views/admin/githubEvents.ts: Issue comments',
+  'views/admin/githubEvents.ts: Workflow runs',
 ]);
 
 // English search aliases for emoji: matched against what people type, not shown.
@@ -26,6 +31,7 @@ const ALLOWED = new Set<string>([
   'views/admin/Integrations.tsx: webhook-signature',
   'views/admin/Integrations.tsx: webhook-timestamp',
   'views/admin/WebhookDeliveries.tsx: webhook-id',
+  'views/admin/GithubEvents.tsx: application/json',
 ]);
 
 const TEXT_ATTRS = new Set([

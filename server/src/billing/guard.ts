@@ -22,7 +22,7 @@ const compile = (template: string) => {
 const PERSONAL_STATE = /^\/(?:threads\/[^/]+\/(?:read|unread|mute|star|unstar|done|undone)|conversations\/[^/]+\/(?:read|unread|mute|archive|unarchive)|channels\/[^/]+\/(?:mute|favorite|unfavorite|mark-all-read)|workspaces\/[^/]+\/(?:conversations\/mark-all-read|notification-settings))$/;
 
 const EXEMPT = ['/billing/*', '/workspaces/:ws/billing/*', '/workspaces/:ws/inbox/*', '/workspaces', '/setup', '/auth/*', '/signup', '/signup/*',
-  '/me', '/me/*', '/saved-items/:type/:id', '/reports', '/push/*', '/sync/twist/hook/:secret', '/oauth/authorization', '/inbound/email'].map(compile);
+  '/me', '/me/*', '/saved-items/:type/:id', '/reports', '/push/*', '/sync/twist/hook/:secret', '/oauth/authorization', '/inbound/email', '/hooks/github/:token'].map(compile);
 
 const isExempt = (apiPath: string) => PERSONAL_STATE.test(apiPath) || EXEMPT.some((re) => re.test(apiPath));
 
@@ -69,6 +69,7 @@ const ALLOWED_WHILE_READ_ONLY = ([
   ['DELETE', '/workspaces/:ws/webhooks/incoming/:id'],
   ['DELETE', '/workspaces/:ws/webhooks/outgoing/:id'],
   ['DELETE', '/workspaces/:ws/integrations/wordpress-org/plugins/:id'],
+  ['DELETE', '/workspaces/:ws/integrations/github-events/repos/:id'],
   ['POST', '/channels/:id/join'],
   ['POST', '/channels/:id/leave'],
   ['DELETE', '/conversations/:id/users/:uid'],

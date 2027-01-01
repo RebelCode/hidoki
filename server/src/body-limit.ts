@@ -6,6 +6,9 @@ import { MULTIPART_OVERHEAD } from './upload.ts';
 
 // Far above any JSON body a route accepts (a 100,000-character comment fully \u-escaped is ~600 KB).
 export const BODY_LIMIT = 1024 * 1024;
+// GitHub's webhook deliveries. The token in the path differs for each.
+export const GITHUB_BODY_LIMIT = 2 * 1024 * 1024;
+const GITHUB_HOOK = /^\/api\/v1\/hooks\/github\/[^/]+$/;
 
 const tooLarge = () => new HttpError(413, 'too_large', 'Payload is too large');
 
@@ -43,7 +46,7 @@ export function bodyLimit(config: Config): MiddlewareHandler {
   return async (c, next) => {
     const body = c.req.raw.body;
     if (!body) return next();
-    const routeMax = own.get(`${c.req.method} ${c.req.path}`);
+    const routeMax = own.get(`${c.req.method} ${c.req.path}`) ?? (c.req.method === 'POST' && GITHUB_HOOK.test(c.req.path) ? GITHUB_BODY_LIMIT : undefined);
     const max = routeMax ?? BODY_LIMIT;
     const declared = c.req.header('content-length');
     if (declared !== undefined && !c.req.header('transfer-encoding')) {

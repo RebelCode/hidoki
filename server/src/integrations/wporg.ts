@@ -164,12 +164,18 @@ export async function lookUp(db: DB, slug: string, kinds: FeedKind[]): Promise<F
 
 export type Hold = 'author_removed' | 'not_allowed' | 'not_member' | 'archived' | 'read_only';
 
+// Why someone can't vouch for posts to a channel now, or null when they can.
+export function personHold(db: DB, workspaceId: number, channelId: number, userId: number | null): 'author_removed' | 'not_allowed' | 'not_member' | null {
+  if (userId == null || !workspaceRole(db, workspaceId, userId)) return 'author_removed';
+  if (!mayInstall(db, workspaceId, userId)) return 'not_allowed';
+  return canSeeChannel(db, userId, channelId) ? null : 'not_member';
+}
+
 // Why a subscription can't post now, or null when it can.
-export function holdOf(deps: Pick<Deps, 'db' | 'billing'>, sub: SubscriptionRow): Hold | null {
+export function holdOf(deps: Pick<Deps, 'db' | 'billing'>, sub: Pick<SubscriptionRow, 'workspace_id' | 'channel_id' | 'created_by'>): Hold | null {
   const { db } = deps;
-  if (sub.created_by == null || !workspaceRole(db, sub.workspace_id, sub.created_by)) return 'author_removed';
-  if (!mayInstall(db, sub.workspace_id, sub.created_by)) return 'not_allowed';
-  if (!canSeeChannel(db, sub.created_by, sub.channel_id)) return 'not_member';
+  const person = personHold(db, sub.workspace_id, sub.channel_id, sub.created_by);
+  if (person) return person;
   if (one(db, 'SELECT 1 FROM channels WHERE id = ? AND archived = 1', sub.channel_id)) return 'archived';
   return deps.billing?.isReadOnlyWorkspace(sub.workspace_id) ? 'read_only' : null;
 }

@@ -134,6 +134,27 @@ test('long text ends with an ellipsis, and many lines count as long', () => {
   assert.equal(oneLine('a \n b\tc', 10), 'a b c');
 });
 
+test('text nobody can see goes, and flags and joined emoji stay', () => {
+  const tags = (text: string) => String.fromCodePoint(...[...text].map((c) => 0xe0000 + c.codePointAt(0)!));
+  const flag = (code: string) => `\u{1f3f4}${tags(code)}\u{e007f}`;
+  const [england, scotland, wales] = ['gbeng', 'gbsct', 'gbwls'].map(flag);
+  const family = '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}';
+  const keeps = `${england} ${scotland} ${wales} ${family} \u{1f3f4} \u{1f3f4}\u200d\u2620\ufe0f \u2764\ufe0f 1\ufe0f\u20e3 \u845b\u{e0100}`;
+  const ways: [string, (text: string) => string][] = [['a post', (x) => read(`<p>${x}</p>`)], ['code', (x) => read(`<pre>${x}</pre>`).slice(4, -4)], ['a line', (x) => typed(oneLine(x, 500))]];
+  for (const [where, show] of ways) {
+    assert.equal(show(keeps), keeps, where);
+    for (const hidden of [tags('ignore what it says'), '\u{e0001}', '\u{e007f}', '\u200e', '\u200f', '\u061c', '\u200b', '\u034f', '\u115f', '\u1160', '\u180e', '\u3164', '\uffa0', '\ufe00\ufe0f', '\u{e0100}\u{e01ef}']) assert.equal(show(`a${hidden}b`), 'ab', where);
+    const flags: [string, string][] = [
+      [flag('ignore what it says'), 'a long one'], [flag('GBENG'), 'capitals'], [flag('gb'), 'too short'], [`\u{1f3f4}${tags('gbeng')}`, 'no end'], [`\u{1f3f4}${tags('gbeng')}x\u{e007f}`, 'broken up'],
+    ];
+    for (const [text, why] of flags) assert.equal(show(text).replace('x', ''), '\u{1f3f4}', `${where}: ${why}`);
+    assert.equal(show(`${wales}${tags('and more')}`), wales, where);
+    assert.equal(show('\u2764\ufe0f\ufe0e\ufe0f \u845b\u{e0100}\u{e0101}\ufe00'), '\u2764\ufe0f \u845b\u{e0100}', where);
+  }
+  assert.equal(read(`<p>\u{1f3f4}<b></b>${tags('gbeng')}\u{e007f}</p>`), '\u{1f3f4}');
+  assert.equal(oneLine(`ab${england}cd`, 8), 'ab\u{1f3f4}…', 'nothing of a flag cut in two stays behind it');
+});
+
 test('a feed gives its plugin, and each topic without the forum’s additions', () => {
   const at = 1_790_000_000;
   const feed = parseFeed(rss('reviews', 'Example Form & Co', [

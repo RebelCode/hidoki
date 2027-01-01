@@ -21,6 +21,7 @@ import './services/polls.ts';
 import './services/recurring-threads.ts';
 import './services/follow-ups.ts';
 import './integrations/wporg.ts';
+import './integrations/github-events.ts';
 import './services/erase-deleted.ts';
 import { Hub } from './realtime/hub.ts';
 import { twistSync } from './sync/twist/engine.ts';

@@ -6,6 +6,7 @@ import { plainSummary } from './butler/summary.ts';
 import { mentionsIn, mentionsOut } from './compat/wire.ts';
 import { rewriteContent, type RewriteContext } from './importers/twist/load.ts';
 import { trimUrl } from './importers/twist/files-backfill.ts';
+import { quoted } from './integrations/github-activity.ts';
 import { parseFeed } from './integrations/wporg-feed.ts';
 import { htmlToMarkdown, oneLine } from './integrations/wporg-text.ts';
 import { scrubThreadLinks } from './routes/transcript.ts';
@@ -51,6 +52,7 @@ const readers: Record<string, { size: number; read: (text: string) => unknown }>
   'parseFeed, one item': { size: FEED, read: (t) => parseFeed(`<rss><channel><title>[x]</title><item><link>https://wordpress.org/support/topic/x/</link><pubDate>1 Jan 2026</pubDate><title>${t.replaceAll('<', '&lt;').slice(0, FEED)}</title><description><![CDATA[${t.replaceAll(']]>', '')}]]></description></item></channel></rss>`, 'reviews') },
   htmlToMarkdown: { size: POST, read: (t) => htmlToMarkdown(t, 'https://h.app') },
   'htmlToMarkdown, no limit': { size: POST, read: (t) => htmlToMarkdown(t, 'https://h.app', Infinity) },
+  'a GitHub post': { size: POST, read: (t) => quoted(t, 'https://h.app') },
   oneLine: { size: FEED, read: (t) => oneLine(t, 200) },
 };
 

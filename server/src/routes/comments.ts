@@ -186,7 +186,7 @@ export function createCommentRecord(deps: Deps, given: PostInput & { thread: Thr
   publishComment(deps, 'comment.created', comment);
   publishThread(deps, thread.id, 'thread.updated');
   if (system) return comment;
-  queueCommentPreview(deps, id);
+  if (input.preview !== false) queueCommentPreview(deps, id);
   writeReferences(deps, { thread: getThread(db, thread.id)!, commentId: id }, { id: input.creatorId, name: input.mask?.name ?? input.creatorName }, input.content);
   notifyThreadActivity(deps, {
     thread: getThread(db, thread.id)!, authorId: actorId ?? 0, authorName: input.mask?.name ?? input.creatorName, userIds: audience,

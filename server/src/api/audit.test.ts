@@ -113,6 +113,9 @@ const walkRecurring = (s: Setup) => Number(run(s.t.db,
 const walkPlugin = (s: Setup, n: number) => Number(run(s.t.db,
   `INSERT INTO wporg_subscriptions (workspace_id, channel_id, slug, topics, reviews, user_id, created_by, created_at, updated_at)
    VALUES (?, ?, ?, 1, 1, 0, ?, 0, 0)`, s.workspace.id, s.channelId, `walked-${n}`, s.user.id).lastInsertRowid);
+const walkRepo = (s: Setup, n: number) => Number(run(s.t.db,
+  `INSERT INTO github_subscriptions (workspace_id, channel_id, repo, events, token_hash, secret, user_id, created_by, created_at, updated_at)
+   VALUES (?, ?, ?, '["issues"]', ?, 'x', 0, ?, 0, 0)`, s.workspace.id, s.channelId, `acme/walked-${n}`, `walked-${n}`, s.user.id).lastInsertRowid);
 // A self-assigned follow-up on a fresh thread: the walking admin is assignee, creator and admin.
 const walkFollowUp = (s: Setup) => {
   const threadId = freshThread(s);
@@ -471,6 +474,10 @@ const fixtures: Record<string, Fixture> = {
   },
   updateWordpressOrgPlugin: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/wordpress-org/plugins/${walkPlugin(s, n)}`, body: { paused: true } }),
   removeWordpressOrgPlugin: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/wordpress-org/plugins/${walkPlugin(s, n)}` }),
+  addGithubEventRepo: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/github-events/repos`, body: { repo: `acme/walk-${n}`, channelId: s.channelId } }),
+  updateGithubEventRepo: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/github-events/repos/${walkRepo(s, n)}`, body: { paused: true } }),
+  replaceGithubEventSecret: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/github-events/repos/${walkRepo(s, n)}/secret` }),
+  removeGithubEventRepo: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/github-events/repos/${walkRepo(s, n)}` }),
   createThreadGithubIssue: (s) => {
     connected(s, 'github');
     return { path: `/threads/${freshThread(s)}/github-issues`, body: { repo: 'acme/web', title: 'walk' } };

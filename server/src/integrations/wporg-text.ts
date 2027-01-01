@@ -13,12 +13,14 @@ const URL_MAX = 500;
 const MAX_QUOTES = 3;
 const SKIPPED = new Set(['script', 'style', 'template', 'iframe', 'object', 'svg', 'math', 'noscript', 'textarea', 'title', 'video', 'audio', 'select', 'button']);
 const BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'figure', 'figcaption', 'table', 'tr', 'hr', 'section', 'article', 'dl', 'dt', 'dd']);
-// Control characters, and the ones that can't be seen or that change the order text is shown in.
-const UNSEEN = /[\p{Cs}\0-\x08\x0b-\x1f\x7f-\x9f\xad\u{200b}\u{2028}-\u{202e}\u{2060}-\u{206f}\u{feff}]/gu;
-const HALF = /\p{Cs}/gu;
+// Control characters, and the ones that can't be seen or that change the order text is shown in. The
+// flags of England, Scotland and Wales are a black flag and a short code in tag characters, which can
+// hide any text elsewhere. So can variation selectors, which stay one at a time where they pick how an
+// emoji or a Chinese character looks.
+const UNSEEN = /(\u{1f3f4}[\u{e0030}-\u{e0039}\u{e0061}-\u{e007a}]{3,5}\u{e007f})|[\p{Cs}\0-\x08\x0b-\x1f\x7f-\x9f\xad\u{34f}\u{61c}\u{115f}\u{1160}\u{180e}\u{200b}\u{200e}\u{200f}\u{2028}-\u{202e}\u{2060}-\u{206f}\u{3164}\u{feff}\u{ffa0}\u{e0000}-\u{e007f}]|(?<!\p{Emoji})[\u{fe0e}\u{fe0f}]|(?<!\p{Script=Han})[\u{fe00}-\u{fe0d}\u{e0100}-\u{e01ef}]/gu;
 const HREF = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
 
-const visible = (text: string) => text.replace(/\r\n?/g, '\n').replace(UNSEEN, '');
+const visible = (text: string) => text.replace(/\r\n?/g, '\n').replace(UNSEEN, '$1');
 // Slack's text has &, < and > written as entities, which plain and link read. This text is already read.
 const unread = (text: string) => text.replaceAll('&', '&amp;');
 // The slash is escaped in what could be the path of a thread here, or it would become a link to it.
@@ -33,7 +35,7 @@ export function oneLine(text: string, max: number): string {
 function cut(text: string, max: number): string {
   const kept = text.slice(0, max);
   const space = kept.lastIndexOf(' ');
-  return (space > max - 40 ? kept.slice(0, space) : kept).replace(HALF, '').trimEnd();
+  return visible(space > max - 40 ? kept.slice(0, space) : kept).trimEnd();
 }
 
 type Unit = { text: string; done?: boolean };

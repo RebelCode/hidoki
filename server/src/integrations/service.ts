@@ -67,7 +67,33 @@ export function draftIssueFor(deps: Deps, thread: ThreadRow, commentId: number |
 export type Commit = <T>(fn: () => T) => T;
 const direct: Commit = (fn) => fn();
 
-export async function createIssueFromThread(deps: Deps, o: { thread: ThreadRow; commentId: number | null; repo: string; title: string; body: string; actor: Actor; commit?: Commit }): Promise<IssueLinkRow> {
+type NewIssue = { thread: ThreadRow; commentId: number | null; repo: string; title: string; body: string; actor: Actor; commit?: Commit };
+
+// GitHub's webhook can report an issue before its answer here says which thread the issue came from.
+const filing = new WeakMap<Deps, Map<Promise<unknown>, number>>();
+const MAX_FILING_WAIT_MS = 5000;
+
+export async function issuesBeingFiled(deps: Deps, workspaceId: number): Promise<void> {
+  const mine = [...(filing.get(deps) ?? [])].filter(([, ws]) => ws === workspaceId).map(([issue]) => issue);
+  if (!mine.length) return;
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([Promise.allSettled(mine), new Promise((resolve) => (timer = setTimeout(resolve, MAX_FILING_WAIT_MS)))]);
+  clearTimeout(timer);
+}
+
+export async function createIssueFromThread(deps: Deps, o: NewIssue): Promise<IssueLinkRow> {
+  let issues = filing.get(deps);
+  if (!issues) filing.set(deps, (issues = new Map()));
+  const issue = fileIssue(deps, o);
+  issues.set(issue, o.thread.workspace_id);
+  try {
+    return await issue;
+  } finally {
+    issues.delete(issue);
+  }
+}
+
+async function fileIssue(deps: Deps, o: NewIssue): Promise<IssueLinkRow> {
   const { db } = deps;
   const ws = o.thread.workspace_id;
   if (o.commentId !== null) issueSource(db, o.thread, o.commentId);

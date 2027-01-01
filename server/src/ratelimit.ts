@@ -340,6 +340,45 @@ export class Semaphore {
   }
 }
 
+type OpenBody = { sender: string; size: number; stop: () => void };
+
+// Room for the request bodies being read, by size. There's always room for one more: when it runs out,
+// the sender with the most open loses their oldest, so whoever opens many and never ends them only
+// ever pushes out their own.
+export class BodyRoom {
+  max: number;
+  used = 0;
+  open = new Set<OpenBody>();
+
+  constructor(max: number) {
+    this.max = max;
+  }
+
+  enter(sender: string, size: number, stop: () => void): () => void {
+    while (this.open.size && this.used + size > this.max) this.dropOne();
+    const body = { sender, size, stop };
+    this.open.add(body);
+    this.used += size;
+    return () => this.leave(body);
+  }
+
+  private leave(body: OpenBody): void {
+    if (this.open.delete(body)) this.used -= body.size;
+  }
+
+  private dropOne(): void {
+    const held = new Map<string, number>();
+    for (const b of this.open) held.set(b.sender, (held.get(b.sender) ?? 0) + b.size);
+    const most = Math.max(...held.values());
+    for (const b of this.open) {
+      if (held.get(b.sender) !== most) continue;
+      this.leave(b);
+      b.stop();
+      return;
+    }
+  }
+}
+
 // Per-credential API limits (API-SPEC 3.7). Every request spends the default policy by its
 // registry cost; writes and searches also spend their own policy. Partitions are per credential,
 // so an agent never spends its owner's quota. Sessions keep today's per-user post and search

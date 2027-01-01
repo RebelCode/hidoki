@@ -198,3 +198,49 @@ describe('mock link previews', () => {
     }
   });
 });
+
+describe('mock GitHub events', () => {
+  const path = '/api/v1/workspaces/1/integrations/github-events/repos';
+
+  it('adds a repository once per channel, shows its secret, and replaces and removes it', () => {
+    const s = new MockServer();
+    const input = { repo: 'https://github.com/acme/tools.git', channelId: 2, events: ['issues'] };
+    const added = s.handle('POST', path, input).body as { id: number; repo: string; status: string; secret: string; payloadUrl: string };
+    expect(added).toMatchObject({ repo: 'acme/tools', status: 'waiting' });
+    expect(added.secret && added.payloadUrl).toBeTruthy();
+    expect(s.handle('POST', path, input)).toMatchObject({ status: 409, body: { error: { code: 'github_events_exists' } } });
+    expect(s.handle('POST', path, { ...input, repo: 'nope' }).body).toMatchObject({ error: { code: 'github_repo_name' } });
+    expect(s.handle('PATCH', `${path}/${added.id}`, { paused: true }).body).toMatchObject({ status: 'paused' });
+    expect((s.handle('POST', `${path}/${added.id}/secret`, {}).body as { secret: string }).secret).not.toBe(added.secret);
+    expect(s.handle('DELETE', `${path}/${added.id}`, undefined).status).toBe(200);
+    expect((s.handle('GET', path, undefined).body as { data: { id: number }[] }).data.map((r) => r.id)).not.toContain(added.id);
+  });
+
+  it('reads a repository name as the server does', () => {
+    const s = new MockServer();
+    const add = (repo: string) => s.handle('POST', path, { repo, channelId: 2 });
+    expect(add('https://github.com/acme/tools/pull/3').body).toMatchObject({ repo: 'acme/tools', events: ['pull_requests', 'reviews', 'issues', 'releases', 'builds'] });
+    for (const repo of ['git@github.com:acme/web.git', 'acme/web/', 'acme/..']) expect(add(repo).body).toMatchObject({ error: { code: 'github_repo_name' } });
+  });
+
+  it('says nothing of a hold while paused, and an unpaused change lifts the one on its author', () => {
+    const s = new MockServer();
+    const held = s.githubRepos.find((r) => r.repo === 'acme/website')!;
+    expect(s.handle('PATCH', `${path}/${held.id}`, { paused: true }).body).toMatchObject({ status: 'paused', onHold: null });
+    expect(s.handle('PATCH', `${path}/${held.id}`, { paused: false }).body).toMatchObject({ status: 'on_hold', onHold: 'secret_holder_left' });
+    held.hold = 'author_removed';
+    held.createdBy = 99;
+    expect(s.handle('PATCH', `${path}/${held.id}`, { events: ['issues'] }).body).toMatchObject({ status: 'ok', onHold: null, createdBy: s.db.meId });
+  });
+
+  it('hears from a new repository a few seconds after it was added', () => {
+    vi.useFakeTimers();
+    const s = new MockServer();
+    const { id } = s.handle('POST', path, { repo: 'acme/tools', channelId: 2 }).body as { id: number };
+    const status = () => (s.handle('GET', path, undefined).body as { data: { id: number; status: string }[] }).data.find((r) => r.id === id)!.status;
+    expect(status()).toBe('waiting');
+    vi.advanceTimersByTime(10_000);
+    expect(status()).toBe('ok');
+    vi.useRealTimers();
+  });
+});

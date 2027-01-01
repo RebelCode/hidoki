@@ -425,7 +425,7 @@ test('every mutating route is either scoped to a workspace, body-scoped or delib
 
 test('routes added since billing was written are classified by what they do', () => {
   for (const [method, path] of [['POST', '/conversations/:id/unread'], ['POST', '/channels/:id/mark-all-read'], ['PATCH', '/workspaces/:ws/notification-settings'],
-    ['POST', '/inbound/email'], ['POST', '/oauth/authorization']] as const) assert.equal(classifyRoute(method, path), 'exempt', `${method} ${path}`);
+    ['POST', '/inbound/email'], ['POST', '/oauth/authorization'], ['POST', '/hooks/github/:token']] as const) assert.equal(classifyRoute(method, path), 'exempt', `${method} ${path}`);
   for (const [method, path] of [['POST', '/workspaces/:ws/delete'], ['POST', '/workspaces/:ws/exports'], ['DELETE', '/webhook-endpoints/:id'],
     ['DELETE', '/agents/:id/credentials/:credentialId'], ['POST', '/runs/:id/cancel'], ['POST', '/jobs/:id/cancel']] as const) assert.equal(classifyRoute(method, path), 'allowed', `${method} ${path}`);
   for (const [method, path] of [['POST', '/join/:token/accept'], ['POST', '/join/:token/request'], ['POST', '/webhook-endpoints/:id/test'],
