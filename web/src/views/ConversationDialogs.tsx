@@ -43,6 +43,13 @@ export function conversationKind(c: { kind?: ConversationKind; userIds: Id[] }):
 export const isGroup = (c: { kind?: ConversationKind; userIds: Id[] }, _meId?: Id): boolean => conversationKind(c) === 'group';
 export const isSelfConversation = (c: { kind?: ConversationKind; userIds: Id[] }, _meId?: Id): boolean => conversationKind(c) === 'self';
 
+// A one-on-one chat whose other person has left the team. Someone who isn't loaded yet doesn't count as gone.
+export function isWithFormerMember(c: Pick<Conversation, 'kind' | 'userIds'>, users: Record<Id, { removed?: boolean }>, meId?: Id): boolean {
+  if (conversationKind(c) !== 'direct') return false;
+  const other = c.userIds.find((u) => u !== meId);
+  return other !== undefined && users[other]?.removed === true;
+}
+
 export function conversationSnippet(c: Pick<Conversation, 'snippet' | 'snippetCreator' | 'snippetAttachments' | 'userIds' | 'title' | 'kind'>, users: Names, meId?: Id): string {
   const text = toPlainText(c.snippet ?? '') || (c.snippetAttachments?.length ? sharedLabel(c.snippetAttachments) : '');
   if (!text) return t('conversationDialogs.sendAMessage');

@@ -7,7 +7,7 @@ const store = new Map<string, string>();
   removeItem: (k: string) => void store.delete(k),
 };
 
-const { badgeCount, getDefaultTeam, getMessagesFilter, setMessagesFilter, homeWorkspace, setDefaultTeam, getTimeFormat, getUnreadBadge, hour12For, setTimeFormat, setUnreadBadge } = await import('./prefs.ts');
+const { badgeCount, getDefaultTeam, getMessagesFilter, setMessagesFilter, getShowFormerMembers, setShowFormerMembers, homeWorkspace, setDefaultTeam, getTimeFormat, getUnreadBadge, hour12For, setTimeFormat, setUnreadBadge } = await import('./prefs.ts');
 const { clockTime, fullDate } = await import('./time.ts');
 
 beforeEach(() => store.clear());
@@ -108,5 +108,16 @@ describe('messages filter preference', () => {
     setMessagesFilter(undefined, 'groups');
     expect(getMessagesFilter(undefined)).toBe('all');
     expect(store.has('hidoki-messages-filter:undefined')).toBe(false);
+  });
+});
+
+describe('people who left preference', () => {
+  it('is off until turned on, and off again leaves nothing stored', () => {
+    expect(getShowFormerMembers()).toBe(false);
+    setShowFormerMembers(true);
+    expect(getShowFormerMembers()).toBe(true);
+    setShowFormerMembers(false);
+    expect(getShowFormerMembers()).toBe(false);
+    expect(store.size).toBe(0);
   });
 });

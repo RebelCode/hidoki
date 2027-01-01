@@ -1360,6 +1360,8 @@ const pl: Catalog = {
   'settings.account.defaultTeam': 'Domyślny zespół',
   'settings.account.unreadBadge': 'Licznik nieprzeczytanych',
   'settings.account.showTheUnreadCount': 'Pokaż liczbę nieprzeczytanych w tytule karty i na ikonie aplikacji.',
+  'settings.account.showPeopleWhoLeft': 'Pokaż osoby, które odeszły',
+  'settings.account.keepChatsWithPeople': 'Zachowaj na pasku bocznym i w Wiadomościach rozmowy z osobami, które odeszły z zespołu.',
   'settings.account.importMyTwistDms': 'Zaimportuj moje wiadomości prywatne z Twist',
   'settings.account.importMyTwist': 'Zaimportuj moje wiadomości i kanały prywatne z Twist',
   'settings.account.connectingYourTwistAccount': 'Połączenie konta Twist kopiuje Twoje prywatne wiadomości z Twist, bezpośrednie i grupowe, do {name}, gdzie mogą je czytać tylko osoby uczestniczące w danej rozmowie.',

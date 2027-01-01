@@ -1336,6 +1336,8 @@ const ja: Catalog = {
   'settings.account.defaultTeam': 'デフォルトのチーム',
   'settings.account.unreadBadge': '未読バッジ',
   'settings.account.showTheUnreadCount': 'タブのタイトルとアプリのアイコンに、未読の件数を表示します。',
+  'settings.account.showPeopleWhoLeft': '退出した人を表示',
+  'settings.account.keepChatsWithPeople': 'チームを退出した人との1対1のチャットを、サイドバーとメッセージに残します。',
   'settings.account.importMyTwistDms': 'TwistのDMをインポート',
   'settings.account.importMyTwist': 'TwistのDMとプライベートチャンネルをインポート',
   'settings.account.connectingYourTwistAccount': 'Twistアカウントを接続すると、Twistのプライベートメッセージ (ダイレクトとグループ) が{name}にコピーされます。読めるのは、各会話に参加しているメンバーだけです。',

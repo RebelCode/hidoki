@@ -1344,6 +1344,8 @@ const de: Catalog = {
   'settings.account.defaultTeam': 'Standardteam',
   'settings.account.unreadBadge': 'Ungelesen-Badge',
   'settings.account.showTheUnreadCount': 'Zeige die Anzahl ungelesener Elemente im Tab-Titel und im App-Symbol.',
+  'settings.account.showPeopleWhoLeft': 'Ausgeschiedene Personen anzeigen',
+  'settings.account.keepChatsWithPeople': 'Behalte Einzelchats mit Personen, die das Team verlassen haben, in der Seitenleiste und unter Nachrichten.',
   'settings.account.importMyTwistDms': 'Meine Twist-DMs importieren',
   'settings.account.importMyTwist': 'Meine Twist-DMs und privaten Kanäle importieren',
   'settings.account.connectingYourTwistAccount': 'Wenn du dein Twist-Konto verbindest, werden deine privaten Twist-Nachrichten, direkt und in Gruppen, nach {name} kopiert, wo nur die Personen jeder Unterhaltung sie lesen können.',

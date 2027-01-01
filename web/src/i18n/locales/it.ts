@@ -1342,6 +1342,8 @@ const it: Catalog = {
   'settings.account.defaultTeam': 'Team predefinito',
   'settings.account.unreadBadge': 'Badge dei non letti',
   'settings.account.showTheUnreadCount': 'Mostra il numero dei non letti nel titolo della scheda e nell’icona dell’app.',
+  'settings.account.showPeopleWhoLeft': 'Mostra chi ha lasciato il team',
+  'settings.account.keepChatsWithPeople': 'Mantieni nella barra laterale e in Messaggi le chat individuali con chi ha lasciato il team.',
   'settings.account.importMyTwistDms': 'Importa i miei DM di Twist',
   'settings.account.importMyTwist': 'Importa i miei DM e canali privati di Twist',
   'settings.account.connectingYourTwistAccount': 'Collegando il tuo account Twist, i tuoi messaggi privati di Twist, diretti e di gruppo, vengono copiati in {name}, dove solo i partecipanti di ogni conversazione possono leggerli.',

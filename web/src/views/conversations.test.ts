@@ -7,7 +7,7 @@ import { loadConversation } from '../store/actions.ts';
 import * as A from '../store/actions.ts';
 import { initialState, type State } from '../store/state.ts';
 import { getState, setState } from '../store/store.ts';
-import { composerPlaceholder, conversationKind, conversationMenuEntries, conversationSnippet, conversationTitle, MUTE_CHOICES, otherLabel } from './ConversationDialogs.tsx';
+import { composerPlaceholder, conversationKind, conversationMenuEntries, conversationSnippet, conversationTitle, isWithFormerMember, MUTE_CHOICES, otherLabel } from './ConversationDialogs.tsx';
 import { messageMenuEntries, quoteMarkdown } from './ConversationView.tsx';
 import { sameMembers } from './NewMessageDialog.tsx';
 import { matchesMessagesFilter } from './MessagesPane.tsx';
@@ -90,6 +90,20 @@ describe('messages filter', () => {
     expect([self, direct, group].map((c) => matchesMessagesFilter(c, 'all'))).toEqual([true, true, true]);
     expect([self, direct, group].map((c) => matchesMessagesFilter(c, 'people'))).toEqual([true, true, false]);
     expect([self, direct, group].map((c) => matchesMessagesFilter(c, 'groups'))).toEqual([false, false, true]);
+  });
+});
+
+describe('chats with people who left', () => {
+  const people = { 1: {}, 2: { removed: true }, 3: { removed: false } };
+  it('matches only a one-on-one chat with someone removed', () => {
+    expect(isWithFormerMember(conv(), people, 1)).toBe(true);
+    expect(isWithFormerMember(conv({ title: 'Launch' }), people, 1)).toBe(true);
+    expect(isWithFormerMember(conv({ userIds: [1, 3] }), people, 1)).toBe(false);
+  });
+  it('keeps groups, notes to yourself and people not loaded yet', () => {
+    expect(isWithFormerMember(conv({ userIds: [1, 2, 3] }), people, 1)).toBe(false);
+    expect(isWithFormerMember(conv({ userIds: [1] }), people, 1)).toBe(false);
+    expect(isWithFormerMember(conv({ userIds: [1, 9] }), people, 1)).toBe(false);
   });
 });
 

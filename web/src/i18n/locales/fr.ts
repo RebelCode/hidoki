@@ -1344,6 +1344,8 @@ const fr: Catalog = {
   'settings.account.defaultTeam': 'Équipe par défaut',
   'settings.account.unreadBadge': 'Pastille de non-lus',
   'settings.account.showTheUnreadCount': 'Affiche le nombre de non-lus dans le titre de l’onglet et sur l’icône de l’application.',
+  'settings.account.showPeopleWhoLeft': 'Afficher les personnes parties',
+  'settings.account.keepChatsWithPeople': 'Garde les discussions individuelles avec les personnes qui ont quitté l’équipe dans la barre latérale et dans Messages.',
   'settings.account.importMyTwistDms': 'Importer mes messages privés Twist',
   'settings.account.importMyTwist': 'Importer mes messages privés et canaux privés Twist',
   'settings.account.connectingYourTwistAccount': 'Connecter votre compte Twist copie vos messages privés Twist, directs et de groupe, dans {name}, où seules les personnes de chaque conversation peuvent les lire.',

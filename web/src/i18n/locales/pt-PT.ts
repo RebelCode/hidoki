@@ -1344,6 +1344,8 @@ const ptPT: Catalog = {
   'settings.account.defaultTeam': 'Equipa predefinida',
   'settings.account.unreadBadge': 'Contador de não lidas',
   'settings.account.showTheUnreadCount': 'Mostrar o número de não lidas no título da separador e no ícone da app.',
+  'settings.account.showPeopleWhoLeft': 'Mostrar quem saiu',
+  'settings.account.keepChatsWithPeople': 'Manter na barra lateral e em Mensagens as conversas individuais com pessoas que saíram da equipa.',
   'settings.account.importMyTwistDms': 'Importar minhas DMs do Twist',
   'settings.account.importMyTwist': 'Importar as minhas DMs e canais privados do Twist',
   'settings.account.connectingYourTwistAccount': 'Ao ligar a sua conta do Twist, as suas mensagens privadas do Twist, diretas e em grupo, são copiadas para o {name}, onde só as pessoas de cada conversa podem lê-las.',

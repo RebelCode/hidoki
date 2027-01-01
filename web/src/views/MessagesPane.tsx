@@ -10,8 +10,8 @@ import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Menu } from '../ui/Menu.tsx';
 import { RelativeTime } from '../ui/Time.tsx';
-import { getMessagesFilter, MESSAGES_FILTERS, setMessagesFilter, usePref, type MessagesFilter } from '../lib/prefs.ts';
-import { ConversationMenu, conversationKind, conversationSnippet, conversationTitle } from './ConversationDialogs.tsx';
+import { getMessagesFilter, getShowFormerMembers, MESSAGES_FILTERS, setMessagesFilter, setShowFormerMembers, usePref, type MessagesFilter } from '../lib/prefs.ts';
+import { ConversationMenu, conversationKind, conversationSnippet, conversationTitle, isWithFormerMember } from './ConversationDialogs.tsx';
 import { EmptyState, ErrorState, Loading } from './ListStates.tsx';
 import { NewMessageDialog } from './lazyDialogs.ts';
 import { PhoneLogo, PhoneTopActions } from './PageTop.tsx';
@@ -85,6 +85,8 @@ export function MessagesPane({ ws, activeId }: { ws: Id; activeId?: Id }) {
   const ids = useStore((s) => s.conversationList.ids);
   const status = useStore((s) => s.conversationList.status);
   const conversations = useStore((s) => s.conversations);
+  const users = useStore((s) => s.users);
+  const showFormer = usePref(getShowFormerMembers);
   const { openSidebar } = useShell();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -108,8 +110,13 @@ export function MessagesPane({ ws, activeId }: { ws: Id; activeId?: Id }) {
     };
   }, [archivedView, ws, attempt]);
 
+  const nowSec = Math.floor(Date.now() / 1000);
   const shownArchived = archived.ids.filter((id) => conversations[id]?.archived !== false);
-  const list = archivedView ? shownArchived : ids.filter((id) => !conversations[id]?.archived);
+  const list = archivedView ? shownArchived : ids.filter((id) => {
+    const c = conversations[id];
+    if (!c) return true;
+    return !c.archived && (showFormer || id === activeId || showsUnread(c, nowSec) || !isWithFormerMember(c, users, meId));
+  });
   const loading = archivedView ? archived.status === 'loading' && !list.length : !list.length && (status === 'loading' || status === 'idle');
   // Filtering is local, so it is instant and works offline on whatever is loaded.
   const shown = filter === 'all' ? list : list.filter((id) => conversations[id] && matchesMessagesFilter(conversations[id], filter));
@@ -128,7 +135,7 @@ export function MessagesPane({ ws, activeId }: { ws: Id; activeId?: Id }) {
           <PhoneTopActions ws={ws} />
           <Menu label={t('messagesPane.messageOptions')} align="start" items={[
             { label: t('messagesPane.markAllRead'), icon: 'markAllDone', onSelect: () => setConfirmAll(true) },
-            ...(archivedView ? [] : [{ label: t('messagesPane.archivedMessages'), icon: 'archive' as const, onSelect: () => navigate(`/w/${ws}/msg?archived=1`) }]),
+            ...(archivedView ? [] : [{ label: t('messagesPane.archivedMessages'), icon: 'archive' as const, onSelect: () => navigate(`/w/${ws}/msg?archived=1`) }, { label: t('settings.account.showPeopleWhoLeft'), icon: 'user' as const, checked: showFormer, onSelect: () => setShowFormerMembers(!showFormer) }]),
           ]} />
           {!archivedView && (
             <button type="button" className="icon-btn icon-btn-accent" onClick={() => setNewOpen(true)} aria-label={t('messagesPane.newMessage')} title={t('messagesPane.newMessage')}>

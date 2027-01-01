@@ -1344,6 +1344,8 @@ export const en = {
   'settings.account.defaultTeam': 'Default team',
   'settings.account.unreadBadge': 'Unread badge',
   'settings.account.showTheUnreadCount': 'Show the unread count on the tab title and the app icon.',
+  'settings.account.showPeopleWhoLeft': 'Show people who left',
+  'settings.account.keepChatsWithPeople': 'Keep one-on-one chats with people who left the team in the sidebar and in Messages.',
   'settings.account.importMyTwistDms': 'Import my Twist DMs',
   'settings.account.importMyTwist': 'Import my Twist DMs and private channels',
   'settings.account.connectingYourTwistAccount': 'Connecting your Twist account copies your private Twist messages, direct and group, into {name}, where only the people in each conversation can read them.',

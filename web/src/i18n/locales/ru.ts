@@ -1362,6 +1362,8 @@ const ru: Catalog = {
   'settings.account.defaultTeam': 'Команда по умолчанию',
   'settings.account.unreadBadge': 'Счётчик непрочитанного',
   'settings.account.showTheUnreadCount': 'Показывать число непрочитанных в заголовке вкладки и на значке приложения.',
+  'settings.account.showPeopleWhoLeft': 'Показывать ушедших',
+  'settings.account.keepChatsWithPeople': 'Оставлять личные чаты с людьми, покинувшими команду, на боковой панели и в сообщениях.',
   'settings.account.importMyTwistDms': 'Импортировать мои личные сообщения из Twist',
   'settings.account.importMyTwist': 'Импортировать мои личные сообщения и закрытые каналы из Twist',
   'settings.account.connectingYourTwistAccount': 'После подключения аккаунта Twist ваши личные сообщения из Twist, личные и групповые, копируются в {name}, где их могут читать только участники каждой переписки.',

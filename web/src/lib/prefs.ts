@@ -137,3 +137,14 @@ export function setMessagesFilter(meId: number | undefined, f: MessagesFilter): 
   if (meId === undefined) return;
   writePref(messagesFilterKey(meId), f === 'all' ? null : f);
 }
+
+// Whether one-on-one chats with people who left the team stay in the sidebar and in Messages.
+const FORMER_KEY = 'hidoki-show-former-members';
+
+export function getShowFormerMembers(): boolean {
+  return readPref(FORMER_KEY) === 'on';
+}
+
+export function setShowFormerMembers(on: boolean): void {
+  writePref(FORMER_KEY, on ? 'on' : null);
+}

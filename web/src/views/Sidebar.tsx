@@ -3,13 +3,14 @@ import { NavLink, useLocation, useSearchParams } from 'react-router';
 import type { Id } from '../api/types.ts';
 import { useOnline } from '../lib/online.ts';
 import { messagesUnreadCount, nextMuteEnd, showsUnread } from '../lib/unread.ts';
+import { getShowFormerMembers, usePref } from '../lib/prefs.ts';
 import { readOnlyMessage } from '../lib/billing.ts';
 import { useReadOnly } from '../store/billing.ts';
 import { useStore } from '../store/store.ts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { ChannelIcon, Icon, SidebarGlyph } from '../ui/Icon.tsx';
 import { Menu } from '../ui/Menu.tsx';
-import { conversationKind, conversationTitle } from './ConversationDialogs.tsx';
+import { conversationKind, conversationTitle, isWithFormerMember } from './ConversationDialogs.tsx';
 import { TOGGLE_SIDEBAR_EVENT } from './useHotkeys.ts';
 import { ChannelMenu, CreateChannelDialog } from './ChannelDialogs.tsx';
 import { sidebarText } from './channelText.ts';
@@ -188,6 +189,9 @@ export function Sidebar({ ws, onNavigate }: { ws: Id; onNavigate?: () => void })
   const unread = useStore((s) => s.unread);
   const conversations = useStore((s) => s.conversations);
   const convIds = useStore((s) => s.conversationList.ids);
+  const users = useStore((s) => s.users);
+  const meId = useStore((s) => s.me?.id);
+  const showFormer = usePref(getShowFormerMembers);
   const realtime = useStore((s) => s.realtime);
   const online = useOnline();
   const [browse, setBrowse] = useState(false);
@@ -213,9 +217,13 @@ export function Sidebar({ ws, onNavigate }: { ws: Id; onNavigate?: () => void })
   const openFollowUps = useStore((s) => openAssignedCount(s.followUps.items, s.me?.id));
   const link = ({ isActive }: { isActive: boolean }) => 'side-link' + (isActive ? ' is-active' : '');
   const sideConvs = { people: [] as Id[], groups: [] as Id[] };
+  const openConv = Number(/\/msg\/(\d+)/.exec(pathname)?.[1]);
   for (const id of convIds) {
     const c = conversations[id];
-    if (c && !c.archived) sideConvs[conversationKind(c) === 'group' ? 'groups' : 'people'].push(id);
+    if (!c || c.archived) continue;
+    // An unread or open chat stays, so the unread count always has a row to match.
+    if (!showFormer && id !== openConv && !showsUnread(c, nowSec) && isWithFormerMember(c, users, meId)) continue;
+    sideConvs[conversationKind(c) === 'group' ? 'groups' : 'people'].push(id);
   }
   const sourceLink = (on: boolean) => ({ isActive }: { isActive: boolean }) => link({ isActive: isActive || on });
 

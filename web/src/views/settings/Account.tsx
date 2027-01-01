@@ -6,7 +6,7 @@ import type { AwayType, Channel, Credential, CredentialResource, ExtraEmails as 
 import { BRAND } from '../../brand.ts';
 import { AVATAR_ACCEPT, avatarActions, avatarFileError } from '../../lib/avatarActions.ts';
 import { AWAY_TITLE, AWAY_VALUE, ownAwayMessage } from '../../lib/away.ts';
-import { DATE_FORMAT_LABEL, DATE_FORMATS, getDateFormat, setDateFormat, type DateFormat, getDefaultTeam, getTimeFormat, getUnreadBadge, homeWorkspace, setDefaultTeam, setTimeFormat, setUnreadBadge, TIME_FORMAT_LABEL, usePref, type TimeFormat } from '../../lib/prefs.ts';
+import { DATE_FORMAT_LABEL, DATE_FORMATS, getDateFormat, setDateFormat, type DateFormat, getDefaultTeam, getShowFormerMembers, getTimeFormat, getUnreadBadge, homeWorkspace, setDefaultTeam, setShowFormerMembers, setTimeFormat, setUnreadBadge, TIME_FORMAT_LABEL, usePref, type TimeFormat } from '../../lib/prefs.ts';
 import { disablePush, enablePush, pushStatus, type PushStatus } from '../../lib/push.ts';
 import { DND_TEXT, dndDraft, dndTimeOptions, dndFromDraft, dndSummary, fromLocalInput, isSnoozed, SNOOZE_HOURS, SNOOZE_TEXT, shortWeekday, snoozedUntil, snoozeUntilFor, toLocalInput, WEEK_ORDER } from '../../lib/snooze.ts';
 import { clearDnd, clearSnooze, errorMessage, setDnd, setMe, setSnooze, toast } from '../../store/actions.ts';
@@ -924,6 +924,7 @@ function LanguageAndTime() {
 
 function Preferences() {
   const badge = usePref(getUnreadBadge);
+  const showFormer = usePref(getShowFormerMembers);
   const workspaces = useStore((s) => s.workspaces);
   const team = usePref(getDefaultTeam);
   return (
@@ -942,6 +943,13 @@ function Preferences() {
           <span className="muted small">{tr('settings.account.showTheUnreadCount')}</span>
         </div>
         <button type="button" role="switch" aria-checked={badge} className="switch" onClick={() => setUnreadBadge(!badge)} aria-label={tr('settings.account.unreadBadge')} />
+      </div>
+      <div className="toggle-row">
+        <div className="item-main">
+          <span className="item-title">{tr('settings.account.showPeopleWhoLeft')}</span>
+          <span className="muted small">{tr('settings.account.keepChatsWithPeople')}</span>
+        </div>
+        <button type="button" role="switch" aria-checked={showFormer} className="switch" onClick={() => setShowFormerMembers(!showFormer)} aria-label={tr('settings.account.showPeopleWhoLeft')} />
       </div>
     </Section>
     <LanguageAndTime />
