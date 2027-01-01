@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setTransport } from '../../api/client.ts';
-import { accessText, appSubtitle, disconnectApp, listConnectedApps, resourceText, type ConnectedApp } from './connectedApps.ts';
+import { accessText, appSubtitle, disconnectApp, listConnectedApps, resourceText, workspaceText, type ConnectedApp } from './connectedApps.ts';
 
 const app = (over: Partial<ConnectedApp> = {}): ConnectedApp => ({
   object: 'connected_app', id: 7, app: { clientId: 'https://tools.example/c.json', name: 'Claude', uri: null, verified: false, host: 'tools.example' },
@@ -14,6 +14,8 @@ describe('Connected apps', () => {
     expect(accessText(app())).toBe('Read threads, Post in threads');
     expect(resourceText(app())).toBe('MCP');
     expect(resourceText(app({ resource: 'api' }))).toBe('REST API');
+    expect(workspaceText(app())).toBe('Acme');
+    expect(workspaceText(app({ workspace: null }))).toBe('All your workspaces');
     expect(appSubtitle(app())).toBe('tools.example');
     expect(appSubtitle(app({ app: { ...app().app, verified: true } }))).toBe(null);
   });

@@ -62,8 +62,9 @@ type ClientRow = {
   logo_uri: string | null; redirect_uris: string; fetched_at: number | null; disabled_at: number | null; secret_hash: string | null;
 };
 
+// A null workspace_id is a grant for every workspace the person is in, now or later.
 export type GrantRow = {
-  id: number; client_id: number; workspace_id: number; user_id: number; actor: number; scopes: string; channel_ids: string | null;
+  id: number; client_id: number; workspace_id: number | null; user_id: number; actor: number; scopes: string; channel_ids: string | null;
   resource: Resource; created_at: number; revoked_at: number | null;
 };
 
@@ -359,7 +360,7 @@ export const errorRedirect = (config: Pick<Config, 'publicUrl'>, f: AuthorizeFai
 // ---- Grants, codes and tokens (callers run these inside the boundary's mutate)
 
 // actor is the user the tokens act as: the consenting person, or the agent an install created.
-export function createGrantAndCode(db: DB, o: { request: AuthorizeRequest; userId: number; actor?: number; workspaceId: number; scopes: string[]; channelIds: number[] | null }):
+export function createGrantAndCode(db: DB, o: { request: AuthorizeRequest; userId: number; actor?: number; workspaceId: number | null; scopes: string[]; channelIds: number[] | null }):
   { grantId: number; code: string } {
   const t = now();
   run(db, 'DELETE FROM oauth_codes WHERE code_hash IN (SELECT code_hash FROM oauth_codes WHERE created_at < ? LIMIT 1000)', t - USED_CODE_KEEP);
@@ -376,7 +377,7 @@ export function createGrantAndCode(db: DB, o: { request: AuthorizeRequest; userI
   return { grantId, code };
 }
 
-export type TokenPair = { accessToken: string; refreshToken: string | null; scopes: string[]; expiresIn: number; grantId: number; workspaceId: number; userId: number };
+export type TokenPair = { accessToken: string; refreshToken: string | null; scopes: string[]; expiresIn: number; grantId: number; workspaceId: number | null; userId: number };
 
 // The refresh token has no audience (resource ''), so it never resolves as a bearer credential at
 // /api/v1 or /mcp; only the token endpoint accepts it.
@@ -423,7 +424,8 @@ export function revokeUserGrants(db: DB, userId: number): string[] {
   return grants.flatMap((g) => revokeGrant(db, g.id));
 }
 
-// Removal from a workspace ends the person's grants bound to it (the caller closes their sockets).
+// Removal from a workspace ends the person's grants bound to it (the caller closes their sockets). A
+// grant for all their workspaces stays and stops reaching this one, as memberships are checked per request.
 export function revokeWorkspaceGrants(db: DB, workspaceId: number, userId: number): string[] {
   const grants = all<{ id: number }>(db,
     'SELECT id FROM oauth_grants WHERE workspace_id = ? AND (user_id = ? OR actor = ?) AND revoked_at IS NULL', workspaceId, userId, userId);
@@ -431,7 +433,7 @@ export function revokeWorkspaceGrants(db: DB, workspaceId: number, userId: numbe
 }
 
 export type ConnectedApp = GrantRow & { app_client_id: string; app_name: string; app_kind: 'metadata' | 'registered'; app_uri: string | null;
-  workspace_name: string; last_used_at: number | null; agent_name: string | null; agent_app: number | null };
+  workspace_name: string | null; last_used_at: number | null; agent_name: string | null; agent_app: number | null };
 
 // Grants the person consented to that still hold a live token: a consent never redeemed, or one
 // whose refresh token has lapsed, isn't a connected app any more. An agent install stays listed
@@ -442,7 +444,7 @@ export function connectedApps(db: DB, userId: number, grantId?: number): Connect
        (SELECT max(last_used_at) FROM credentials WHERE grant_id = g.id) AS last_used_at,
        CASE WHEN g.actor != g.user_id THEN (SELECT name FROM users WHERE id = g.actor) END AS agent_name,
        (SELECT app FROM users WHERE id = g.actor) AS agent_app
-     FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN workspaces w ON w.id = g.workspace_id
+     FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id LEFT JOIN workspaces w ON w.id = g.workspace_id
      WHERE g.user_id = ? AND g.revoked_at IS NULL AND (? IS NULL OR g.id = ?)
        AND (g.actor != g.user_id
          OR EXISTS (SELECT 1 FROM credentials t WHERE t.grant_id = g.id AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > ?)))

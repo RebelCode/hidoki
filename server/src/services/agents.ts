@@ -156,7 +156,7 @@ export const liveCredentialHashes = (db: DB, agentId: number) =>
 
 // When someone leaves a workspace, what they could steer there stops with them, in the caller's
 // transaction: their agents pause with no owner (an admin can take them over), the agent keys they
-// minted there and the apps they connected are revoked, and the webhook endpoints they set up, or
+// minted there and the apps they connected to it alone are revoked, and the webhook endpoints they set up, or
 // that their agents own, are disabled. Returns the paused agents and the token hashes whose sockets
 // the caller should close.
 export function releaseDepartingMember(db: DB, workspaceId: number, userId: number): { paused: number[]; hashes: string[] } {

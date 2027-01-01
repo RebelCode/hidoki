@@ -1,6 +1,6 @@
 # Connect an MCP client
 
-Hidoki's MCP server is at `https://<your host>/mcp` (Streamable HTTP). It signs clients in over OAuth, so a client that supports remote MCP needs only the URL.
+Hidoki's MCP server is at `https://<your host>/mcp` (Streamable HTTP). It signs clients in over OAuth, so a client that supports remote MCP needs only the URL. If you're in more than one workspace, the sign-in screen asks which one to connect: pick "All your workspaces" to reach them all through one connection, including any you join later. To change it, sign in again from the client, then revoke the earlier connection under Settings, Connected apps.
 
 Claude Code:
 

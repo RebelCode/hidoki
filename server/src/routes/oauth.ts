@@ -5,7 +5,7 @@ import { noteAudit } from '../api/audit.ts';
 import { problem } from '../api/problems.ts';
 import { defineRoute } from '../api/registry.ts';
 import {
-  connectedApps, createGrantAndCode, errorRedirect, revokeGrant, type ConnectedApp, findClient, OAuthError, planClientCredentials, planCodeExchange, planRefresh, planRevocation,
+  connectedApps, createGrantAndCode, errorRedirect, revokeGrant, type ConnectedApp, findClient, type GrantRow, OAuthError, planClientCredentials, planCodeExchange, planRefresh, planRevocation,
   redirectWith, registerClient, acceptableRedirect, issuer, setClientSecret, validateAuthorizeRequest, verifyClientSecret, workspaceClients, type AuthorizeRequest,
   type OAuthClient, type Plan, type TokenPair,
 } from '../auth/oauth.ts';
@@ -19,6 +19,7 @@ import { canManageAgent, createAgentRecord, markInstalled, membersCanCreateAgent
 import { stopRunsOf } from '../services/dispatch.ts';
 import { markChannelThreadsRead } from '../services/notify.ts';
 import { announce } from './agents.ts';
+import { auditInYourWorkspaces } from './people.ts';
 
 // The OAuth endpoints apps call (/oauth/authorize, /oauth/token, /oauth/revoke, answering in the
 // OAuth error shape) and the registry operations behind the web consent view and app registration.
@@ -112,6 +113,11 @@ function required(params: Map<string, string>, ...names: string[]): string[] {
   return names.map((n) => params.get(n)!);
 }
 
+// A grant for all the person's workspaces has its audit rows in each of them.
+const auditGrant = (db: DB, requestId: string, grant: GrantRow) => {
+  if (grant.workspace_id === null) auditInYourWorkspaces(db, requestId, grant.user_id, null);
+};
+
 // Runs a plan's writes, its audit row and the event-log hooks in one transaction. An error plan
 // writes nothing; a revoke plan commits its revocation, then answers with its error.
 function execute(deps: Deps, c: Context, client: OAuthClient, plan: Plan): TokenPair {
@@ -125,12 +131,16 @@ function execute(deps: Deps, c: Context, client: OAuthClient, plan: Plan): Token
   if (plan.kind === 'revoke') {
     const ended = deps.boundary.mutate(ctx, () => {
       noteAudit(requestId, { status: 'reuse_revoked' });
+      auditGrant(deps.db, requestId, plan.grant);
       return plan.commit();
     });
     for (const hash of ended) deps.hub.revoke(hash);
     throw plan.error;
   }
-  return deps.boundary.mutate(ctx, plan.commit);
+  return deps.boundary.mutate(ctx, () => {
+    auditGrant(deps.db, requestId, plan.grant);
+    return plan.commit();
+  });
 }
 
 const tokenBody = (p: TokenPair) => ({
@@ -203,7 +213,10 @@ export function mountOAuth(app: Hono<any>, deps: Deps): void {
           operation: REVOKE_OP, credential: null, user: userRow(db, plan.grant.actor), requestId,
           target: { type: 'oauth_grant', id: plan.grant.id, workspaceId: plan.grant.workspace_id },
           delegation: { clientId: client.id, grantId: plan.grant.id },
-        }, plan.commit);
+        }, () => {
+          auditGrant(db, requestId, plan.grant);
+          return plan.commit();
+        });
         for (const hash of ended) deps.hub.revoke(hash);
       }
       return oauthJson(c, {});
@@ -277,6 +290,10 @@ function consentWorkspaces(db: DB, userId: number, req: AuthorizeRequest) {
   });
 }
 
+// An app acting as the person may span their workspaces. One a workspace registered stays in it, and an
+// agent belongs to the workspace it's installed in.
+const canSpanWorkspaces = (req: AuthorizeRequest) => req.actor === 'user' && req.client.workspaceId === null;
+
 const appJson = (a: OAuthClient & { createdAt: number }) => ({
   object: 'oauth_app' as const, id: a.id, clientId: a.clientId, name: a.name, workspaceId: a.workspaceId, redirectUris: a.redirectUris,
   uri: a.clientUri, logoUri: a.logoUri, hasSecret: a.hasSecret, createdAt: a.createdAt,
@@ -291,7 +308,8 @@ function connectedAppJson(g: ConnectedApp) {
     object: 'connected_app' as const,
     id: g.id,
     app: { clientId: g.app_client_id, name: g.app_name, uri: g.app_uri, verified: g.app_kind === 'registered', host },
-    workspace: { id: g.workspace_id, name: g.workspace_name },
+    // Null when the app may act in every workspace the person is in.
+    workspace: g.workspace_id === null ? null : { id: g.workspace_id, name: g.workspace_name },
     // Set when the app was installed as an agent rather than acting as the person.
     agent: g.actor !== g.user_id ? { id: g.actor, name: g.agent_name, ai: !g.agent_app } : null,
     scopes: g.scopes.split(' ').filter(Boolean),
@@ -377,6 +395,7 @@ export default [
           actor: req.actor,
           ai: saysItsAnAgent(req.scopes, [req.resource]),
           redirectUri: req.redirectUri,
+          allWorkspaces: canSpanWorkspaces(req),
           workspaces: consentWorkspaces(deps.db, user!.id, req),
         },
       };
@@ -395,7 +414,8 @@ export default [
     body: z.object({
       request: z.string().min(1).max(8192),
       approve: z.boolean(),
-      workspaceId: z.number().int().positive().optional(),
+      // null is every workspace the person is in, now or later.
+      workspaceId: z.number().int().positive().nullable().optional(),
       channelIds: z.array(z.number().int().positive()).min(1).max(200).nullable().optional(),
       scopes: z.array(z.string().max(100)).min(1).max(100).optional(),
     }),
@@ -409,7 +429,12 @@ export default [
       }
       const workspaceId = b.workspaceId;
       if (workspaceId === undefined) throw invalid('/workspaceId', 'Pick the workspace the app may act in', 'required');
-      if (!workspaceRole(db, workspaceId, user!.id)) throw invalid('/workspaceId', "You aren't a member of that workspace", 'not_a_member');
+      if (workspaceId === null) {
+        if (!canSpanWorkspaces(req)) throw invalid('/workspaceId', 'This app can only be added to one workspace', 'one_workspace');
+        if (b.channelIds) throw invalid('/channelIds', 'Pick one workspace to limit the app to some of its channels', 'needs_workspace');
+      } else if (!workspaceRole(db, workspaceId, user!.id)) {
+        throw invalid('/workspaceId', "You aren't a member of that workspace", 'not_a_member');
+      }
       if (req.client.workspaceId !== null && req.client.workspaceId !== workspaceId) {
         throw invalid('/workspaceId', 'This app is registered for a different workspace', 'other_workspace');
       }
@@ -421,14 +446,16 @@ export default [
       const scopes = b.scopes ? [...new Set(b.scopes)] : req.scopes;
       const extra = scopes.filter((s) => !req.scopes.includes(s));
       if (extra.length) throw invalid('/scopes', `The app didn't ask for ${extra.join(', ')}`, 'not_requested');
-      if (req.actor === 'app') {
+      if (req.actor === 'app' && workspaceId !== null) {
         const { code, ended } = installAsAgent(deps, { req, user: user!, workspaceId, scopes, channelIds: channelIds ?? [], mutate, requestId });
         for (const hash of ended) deps.hub.revoke(hash);
         return { body: { redirectTo: redirectWith(req.redirectUri, { code, state: req.state, iss: issuer(config) }) } };
       }
-      const { code } = mutate({ type: 'oauth_grant', workspaceId }, () => {
+      const { code } = mutate({ type: 'oauth_grant', workspaceId: workspaceId ?? undefined }, () => {
         const issued = createGrantAndCode(db, { request: req, userId: user!.id, workspaceId, scopes, channelIds });
         noteAudit(requestId, { targetId: issued.grantId });
+        // Each workspace's admins see that an app was given access to it.
+        if (workspaceId === null) auditInYourWorkspaces(db, requestId, user!.id, null);
         return issued;
       });
       return { body: { redirectTo: redirectWith(req.redirectUri, { code, state: req.state, iss: issuer(config) }) } };
@@ -456,11 +483,14 @@ export default [
     stability: 'beta',
     params: z.object({ id: z.coerce.number().int().positive() }),
     problems: ['not-found'],
-    handler: ({ deps, input, user, mutate }) => {
-      const grant = one<{ id: number; workspace_id: number }>(deps.db,
+    handler: ({ deps, input, user, mutate, requestId }) => {
+      const grant = one<{ id: number; workspace_id: number | null }>(deps.db,
         'SELECT id, workspace_id FROM oauth_grants WHERE id = ? AND user_id = ? AND revoked_at IS NULL', input.params.id, user!.id);
       if (!grant) throw problem('not-found', { detail: 'Connected app not found' });
-      const ended = mutate({ type: 'oauth_grant', id: grant.id, workspaceId: grant.workspace_id }, () => revokeGrant(deps.db, grant.id));
+      const ended = mutate({ type: 'oauth_grant', id: grant.id, workspaceId: grant.workspace_id }, () => {
+        if (grant.workspace_id === null) auditInYourWorkspaces(deps.db, requestId, user!.id, null);
+        return revokeGrant(deps.db, grant.id);
+      });
       for (const hash of ended) deps.hub.revoke(hash);
       return { body: { ok: true } };
     },

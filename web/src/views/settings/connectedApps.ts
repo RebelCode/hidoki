@@ -9,7 +9,8 @@ export type ConnectedApp = {
   object: 'connected_app';
   id: Id;
   app: { clientId: string; name: string; uri: string | null; verified: boolean; host: string | null };
-  workspace: { id: Id; name: string };
+  // Null when the app may act in every workspace the person is in.
+  workspace: { id: Id; name: string } | null;
   // Set when the app was installed as an agent of its own rather than acting as the person. ai is false for a plain app.
   agent?: { id: Id; name: string; ai?: boolean } | null;
   scopes: string[];
@@ -25,6 +26,8 @@ export const disconnectApp = (id: Id) => request<{ ok: true }>('DELETE', `/me/ap
 export const accessText = (a: Pick<ConnectedApp, 'scopes'>) => scopeSummary({ legacy: false, scopes: a.scopes });
 
 export const resourceText = (a: Pick<ConnectedApp, 'resource'>) => (a.resource === 'mcp' ? 'MCP' : t('settings.connectedApps.restApi'));
+
+export const workspaceText = (a: Pick<ConnectedApp, 'workspace'>) => a.workspace?.name ?? t('settings.account.allYourWorkspaces');
 
 // Admin-registered apps go by name; metadata-document apps also show the site that vouches for them.
 export const appSubtitle = (a: Pick<ConnectedApp, 'app'>) => (a.app.verified || !a.app.host ? null : a.app.host);

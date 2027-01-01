@@ -20,10 +20,12 @@ export type ConsentDetails = {
   // Whether the app says it's an AI agent; a plain app gets an App badge and is called one.
   ai?: boolean;
   redirectUri: string;
+  // Whether the app may be given every workspace the person is in rather than one.
+  allWorkspaces?: boolean;
   workspaces: ConsentWorkspace[];
 };
 
-export type Decision = { approve: boolean; workspaceId?: Id; channelIds?: Id[] | null; scopes?: string[] };
+export type Decision = { approve: boolean; workspaceId?: Id | null; channelIds?: Id[] | null; scopes?: string[] };
 
 const query = (search: string) => search.replace(/^\?/, '');
 
@@ -32,8 +34,9 @@ export const fetchConsent = (search: string) => request<ConsentDetails>('GET', '
 export const decide = (search: string, d: Decision) =>
   request<{ redirectTo: string }>('POST', '/oauth/authorization', { request: query(search), ...d });
 
-// An empty channel pick means every channel the person can see, so it goes out as null.
-export function decisionFor(o: { workspaceId: Id; channelIds: Id[]; scopes: string[]; requested: string[] }): Decision {
+// A null workspaceId is every workspace the person is in. An empty channel pick means every channel
+// they can see, so it goes out as null.
+export function decisionFor(o: { workspaceId: Id | null; channelIds: Id[]; scopes: string[]; requested: string[] }): Decision {
   const all = o.requested.every((s) => o.scopes.includes(s));
   return { approve: true, workspaceId: o.workspaceId, channelIds: o.channelIds.length ? o.channelIds : null, ...(all ? {} : { scopes: o.scopes }) };
 }

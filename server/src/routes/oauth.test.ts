@@ -5,6 +5,7 @@ import { all, one, run } from '../db/db.ts';
 import { createPasswordReset } from '../services/users.ts';
 import { setupAdmin, inviteUser } from '../testing.ts';
 import { makeApiApp } from '../api/testkit.ts';
+import { configureOAuth } from '../auth/oauth.ts';
 
 // OAuth 2.1 act-as-me (API-SPEC 3.2, P11). Every request here goes through the app the way a
 // third-party client and a signed-in browser would: authorize, consent, token, refresh, revoke.
@@ -591,6 +592,136 @@ test('removing someone from a workspace revokes their grants bound to it, and on
     assert.equal(all(s.t.db, "SELECT id FROM credentials WHERE user_id = ? AND workspace_id = ? AND kind IN ('oat', 'ort') AND revoked_at IS NULL", member.user.id, s.workspace.id).length, 0);
     assert.equal((await refresh(theirs, theirsPair.refresh_token)).status, 200, 'their grant in another workspace stays');
     assert.equal(await apiStatus(s, adminPair.access_token), 200, "the admin's own grant stays");
+  } finally {
+    s.t.cleanup();
+  }
+});
+
+// An MCP client identified by its metadata document, as Claude Code is, signing in for a member of two workspaces.
+async function twoWorkspaces() {
+  const s = await setup();
+  const clientId = 'https://mcp.example/client.json';
+  configureOAuth(s.t.db, { fetchDocument: async () => ({ client_id: clientId, client_name: 'MCP client', redirect_uris: [REDIRECT] }) });
+  const side = (await s.admin.post('/workspaces', { name: 'Side' })).json.workspace as { id: number };
+  const member = await inviteUser(s.t as any, s.admin, s.workspace.id, 'member@example.com');
+  join(s, side.id, member.user.id);
+  return { ...s, clientId, side, member };
+}
+
+const join = (s: Setup, workspaceId: number, userId: number) =>
+  run(s.t.db, "INSERT INTO workspace_users (workspace_id, user_id, role, joined_at) VALUES (?, ?, 'USER', 0)", workspaceId, userId);
+
+const MCP_SCOPES = { resource: MCP, scope: 'workspace:read users:read channels:read' };
+
+async function callTool(s: Setup, token: string, name: string, args: Record<string, unknown> = {}) {
+  const version = '2026-07-28';
+  const res = await s.t.app.request('/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': version, 'mcp-method': 'tools/call', 'mcp-name': name },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args, _meta: {
+      'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientInfo': { name: 'test', version: '1' }, 'io.modelcontextprotocol/clientCapabilities': {},
+    } } }),
+  });
+  const text = await res.text();
+  if (res.status !== 200) return { status: res.status, error: true, text };
+  const body = text.startsWith('{') ? JSON.parse(text) : JSON.parse(text.split('\n').filter((l) => l.startsWith('data:')).at(-1)!.slice(5));
+  return { status: res.status, error: !!(body.error || body.result?.isError), text };
+}
+
+test('one sign-in for all your workspaces reaches each of them over MCP, keeps to your memberships and shows as one app', async () => {
+  const s = await twoWorkspaces();
+  try {
+    const as = { ...s, admin: s.member.client, user: s.member.user };
+    const { params } = authorizeParams(as, MCP_SCOPES);
+    const details = await as.admin.get('/oauth/authorization?' + params);
+    assert.equal(details.json.allWorkspaces, true);
+    assert.equal(details.json.workspaces.length, 2);
+
+    const { code, verifier } = await codeFor(as, MCP_SCOPES, { workspaceId: null });
+    const first = await exchange(as, code, verifier, { resource: MCP });
+    assert.equal(first.status, 200, JSON.stringify(first.json));
+    const pair = (await refresh(as, first.json.refresh_token)).json;
+    const channels = (ws: number, token = pair.access_token) => callTool(s, token, 'list_channels', { workspaceId: ws });
+    for (const ws of [s.workspace.id, s.side.id]) assert.equal((await channels(ws)).error, false, `workspace ${ws}`);
+
+    // A sign-in for one workspace still stops there, so the check above can fail.
+    const one1 = await codeFor(as, MCP_SCOPES);
+    const bound = (await exchange(as, one1.code, one1.verifier, { resource: MCP })).json.access_token;
+    assert.equal((await channels(s.workspace.id, bound)).error, false);
+    assert.equal((await channels(s.side.id, bound)).error, true);
+
+    // A workspace the person isn't in stays out of reach; one they join later is in it.
+    const later = (await s.admin.post('/workspaces', { name: 'Later' })).json.workspace;
+    assert.equal((await channels(later.id)).error, true);
+    join(s, later.id, s.member.user.id);
+    assert.equal((await channels(later.id)).error, false);
+
+    // Leaving a workspace ends its access and leaves the rest connected.
+    assert.equal((await s.admin.del(`/workspaces/${s.side.id}/users/${s.member.user.id}`)).status, 200);
+    assert.equal((await channels(s.side.id)).error, true);
+    assert.equal((await channels(s.workspace.id)).error, false);
+
+    const listed = (await as.admin.get('/me/apps')).json.data;
+    const spanning = listed.find((a: any) => a.workspace === null);
+    assert.ok(spanning, JSON.stringify(listed));
+    assert.equal(listed.length, 2);
+    assert.equal((await as.admin.del(`/me/apps/${spanning.id}`)).status, 200);
+    assert.equal((await channels(s.workspace.id)).status, 401);
+  } finally {
+    s.t.cleanup();
+  }
+});
+
+test("everything done with a sign-in for all your workspaces is in each one's audit log", async () => {
+  const s = await twoWorkspaces();
+  try {
+    const as = { ...s, admin: s.member.client, user: s.member.user };
+    const connect = async () => {
+      const { code, verifier } = await codeFor(as, MCP_SCOPES, { workspaceId: null });
+      return (await exchange(as, code, verifier, { resource: MCP })).json.refresh_token as string;
+    };
+    const replayed = await connect();
+    assert.equal((await refresh(as, replayed)).status, 200);
+    assert.equal((await refresh(as, replayed)).json.error, 'invalid_grant');
+    await form(s.t.app, '/oauth/revoke', { token: await connect(), client_id: s.clientId });
+    const connected = await connect();
+    const [app] = (await as.admin.get('/me/apps')).json.data;
+    assert.equal((await as.admin.del(`/me/apps/${app.id}`)).status, 200);
+    assert.equal((await refresh(as, connected)).json.error, 'invalid_grant');
+
+    const rows = (ws: number | null) => all<{ operation_id: string; status: string }>(s.t.db,
+      "SELECT operation_id, status FROM audit_log WHERE workspace_id IS ? AND target_type = 'oauth_grant' ORDER BY id", ws).map((r) => `${r.operation_id} ${r.status}`);
+    const consented = 'decideOAuthAuthorization ok';
+    const expected = [consented, 'oauthToken ok', 'oauthToken ok', 'oauthToken reuse_revoked', consented, 'oauthToken ok', 'oauthRevoke ok',
+      consented, 'oauthToken ok', 'revokeConnectedApp ok'];
+    for (const ws of [s.workspace.id, s.side.id]) assert.deepEqual(rows(ws).slice(0, expected.length), expected, `workspace ${ws}`);
+    assert.deepEqual(rows(null), []);
+  } finally {
+    s.t.cleanup();
+  }
+});
+
+test('all workspaces is refused for a registered app, an agent install and a channel pick, and never assumed', async () => {
+  const s = await twoWorkspaces();
+  try {
+    const decide = (params: URLSearchParams, body: Record<string, unknown>) => s.admin.post('/oauth/authorization', { request: params.toString(), approve: true, ...body });
+    const mcp = authorizeParams(s, MCP_SCOPES).params;
+    const channel = (await s.admin.get('/oauth/authorization?' + mcp)).json.workspaces[0].channels[0];
+    const registered = (await s.admin.post(`/workspaces/${s.workspace.id}/apps`, { name: 'Ours', redirectUris: [REDIRECT] })).json.app.clientId;
+    const own = authorizeParams({ ...s, clientId: registered }).params;
+    const agent = authorizeParams(s, { ...MCP_SCOPES, actor: 'app' }).params;
+    assert.equal((await s.admin.get('/oauth/authorization?' + own)).json.allWorkspaces, false);
+    assert.equal((await s.admin.get('/oauth/authorization?' + agent)).json.allWorkspaces, false);
+    for (const [name, params, body, code] of [
+      ['registered', own, { workspaceId: null }, 'one_workspace'], ['agent', agent, { workspaceId: null }, 'one_workspace'],
+      ['channels', mcp, { workspaceId: null, channelIds: [channel.id] }, 'needs_workspace'], ['left out', mcp, {}, 'required'],
+    ] as const) {
+      const res = await decide(params, body);
+      assert.equal(res.status, 422, name);
+      assert.equal(res.json.errors[0].code, code, name);
+    }
+    assert.equal(all(s.t.db, 'SELECT id FROM oauth_grants').length, 0);
   } finally {
     s.t.cleanup();
   }

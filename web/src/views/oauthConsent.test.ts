@@ -36,6 +36,7 @@ describe('OAuth consent', () => {
     expect(decisionFor({ workspaceId: 1, channelIds: [], scopes: requested, requested })).toEqual({ approve: true, workspaceId: 1, channelIds: null });
     expect(decisionFor({ workspaceId: 1, channelIds: [4], scopes: ['threads:read'], requested }))
       .toEqual({ approve: true, workspaceId: 1, channelIds: [4], scopes: ['threads:read'] });
+    expect(decisionFor({ workspaceId: null, channelIds: [], scopes: requested, requested })).toEqual({ approve: true, workspaceId: null, channelIds: null });
   });
 
   it('passes the authorization request through untouched', async () => {

@@ -4,7 +4,7 @@ import { toast } from '../../store/actions.ts';
 import { Icon } from '../../ui/Icon.tsx';
 import { EmptyState } from '../ListStates.tsx';
 import { ConfirmDialog, ResourceView, Section, formatDate, useResource } from './common.tsx';
-import { accessText, appSubtitle, disconnectApp, listConnectedApps, resourceText, type ConnectedApp } from './connectedApps.ts';
+import { accessText, appSubtitle, disconnectApp, listConnectedApps, resourceText, workspaceText, type ConnectedApp } from './connectedApps.ts';
 import { t } from '../../i18n/index.ts';
 
 export function ConnectedApps() {
@@ -29,7 +29,7 @@ export function ConnectedApps() {
                   <div className="item-main">
                     <span className="item-title">{a.app.name}{sub && <span className="muted small"> · {sub}</span>}</span>
                     <span className="small">{accessText(a)}</span>
-                    <span className="muted small">{resourceText(a)} · {a.workspace.name}{!a.agent ? '' : a.agent.ai === false ? t('settings.connectedApps.asTheApp', { name: a.agent.name }) : t('settings.connectedApps.asTheAgent', { name: a.agent.name })}{a.channelIds ? ' · ' + t('settings.connectedApps.channelCount', { count: a.channelIds.length }) : ''}</span>
+                    <span className="muted small">{resourceText(a)} · {workspaceText(a)}{!a.agent ? '' : a.agent.ai === false ? t('settings.connectedApps.asTheApp', { name: a.agent.name }) : t('settings.connectedApps.asTheAgent', { name: a.agent.name })}{a.channelIds ? ' · ' + t('settings.connectedApps.channelCount', { count: a.channelIds.length }) : ''}</span>
                     <span className="muted small">{t('settings.connectedApps.connectedLastUsed', { date: formatDate(a.createdAt) })} {a.lastUsedAt ? formatDate(a.lastUsedAt) : t('settings.connectedApps.never')}</span>
                   </div>
                   <button type="button" className="btn btn-s btn-quiet-danger" onClick={() => setRevoking(a)}>{t('settings.connectedApps.revoke')}</button>

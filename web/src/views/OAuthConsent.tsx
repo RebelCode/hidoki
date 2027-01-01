@@ -28,7 +28,7 @@ export function OAuthConsent() {
   const me = useStore((s) => s.me);
   const [details, setDetails] = useState<ConsentDetails | null>(null);
   const [problem, setProblem] = useState('');
-  const [workspaceId, setWorkspaceId] = useState<Id | null>(null);
+  const [picked, setPicked] = useState<Id | 'all' | null>(null);
   const [channelIds, setChannelIds] = useState<Id[]>([]);
   const [limitChannels, setLimitChannels] = useState(false);
   const [scopes, setScopes] = useState<string[]>([]);
@@ -39,7 +39,7 @@ export function OAuthConsent() {
     fetchConsent(search).then((d) => {
       setDetails(d);
       setScopes(d.scopes);
-      if (d.workspaces.length === 1) setWorkspaceId(d.workspaces[0]!.id);
+      if (d.workspaces.length === 1) setPicked(d.workspaces[0]!.id);
     }, (e) => setProblem(errorMessage(e)));
   }, [search]);
 
@@ -53,18 +53,25 @@ export function OAuthConsent() {
   if (!details) return <main className="auth" aria-busy="true"><div className="splash-dot" aria-label={t('oAuthConsent.loading')} /></main>;
 
   const { client } = details;
-  const workspace = details.workspaces.find((w) => w.id === workspaceId) ?? null;
+  const workspace = details.workspaces.find((w) => w.id === picked) ?? null;
   const groups = scopeGroups(details.scopes);
   const asAgent = details.actor === 'app';
   const isAi = details.ai !== false;
   const blocked = asAgent && workspace !== null && !workspace.canInstallAgent;
 
+  const pick = (value: string) => {
+    setPicked(value === 'all' ? 'all' : value ? Number(value) : null);
+    setChannelIds([]);
+    // Channels are picked within one workspace.
+    if (value === 'all') setLimitChannels(false);
+  };
+
   const send = async (approve: boolean) => {
     setBusy(true);
     setError('');
     try {
-      const res = await decide(search, approve && workspaceId !== null
-        ? decisionFor({ workspaceId, channelIds: limitChannels || asAgent ? channelIds : [], scopes, requested: details.scopes })
+      const res = await decide(search, approve && picked !== null
+        ? decisionFor({ workspaceId: picked === 'all' ? null : picked, channelIds: limitChannels || asAgent ? channelIds : [], scopes, requested: details.scopes })
         : { approve: false });
       window.location.assign(res.redirectTo);
     } catch (e) {
@@ -97,8 +104,9 @@ export function OAuthConsent() {
 
         {details.workspaces.length > 1 && (
           <label className="field"><span className="field-label">{t('oAuthConsent.workspace')}</span>
-            <select className="input" value={workspaceId ?? ''} onChange={(e) => { setWorkspaceId(e.target.value ? Number(e.target.value) : null); setChannelIds([]); }}>
+            <select className="input" value={picked ?? ''} onChange={(e) => pick(e.target.value)}>
               <option value="">{t('oAuthConsent.pickAWorkspace')}</option>
+              {details.allWorkspaces && <option value="all">{t('settings.account.allYourWorkspaces')}</option>}
               {details.workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </select>
           </label>
@@ -152,7 +160,7 @@ export function OAuthConsent() {
             type="button"
             className="btn btn-primary btn-l"
             onClick={() => void send(true)}
-            disabled={busy || workspaceId === null || blocked || !scopes.length || (!asAgent && limitChannels && !channelIds.length)}
+            disabled={busy || picked === null || blocked || !scopes.length || (!asAgent && limitChannels && !channelIds.length)}
           >{asAgent ? (busy ? t('oAuthConsent.adding') : t(isAi ? 'oAuthConsent.addAgent' : 'oAuthConsent.addApp')) : busy ? t('oAuthConsent.connecting') : t('oAuthConsent.allow')}</button>
           <button type="button" className="btn btn-l" onClick={() => void send(false)} disabled={busy}>{t('oAuthConsent.cancel')}</button>
         </div>
