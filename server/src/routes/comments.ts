@@ -132,11 +132,11 @@ export function publishComment(deps: Pick<Deps, 'db' | 'events'>, type: 'comment
 }
 
 // Looks up the comment's first link after the current write commits and sends comment.updated when its preview changes.
-export function queueCommentPreview(deps: Deps, commentId: number): void {
+export function queueCommentPreview(deps: Deps, commentId: number, publicOnly = false): void {
   queueLinkPreview(deps, 'comment', commentId, () => {
     const row = getComment(deps.db, commentId);
     if (row && !row.deleted) publishComment(deps, 'comment.updated', row);
-  });
+  }, publicOnly);
 }
 
 const getComment = (db: DB, id: number) => one<CommentRow>(db, 'SELECT * FROM comments WHERE id = ?', id);
@@ -186,7 +186,7 @@ export function createCommentRecord(deps: Deps, given: PostInput & { thread: Thr
   publishComment(deps, 'comment.created', comment);
   publishThread(deps, thread.id, 'thread.updated');
   if (system) return comment;
-  if (input.preview !== false) queueCommentPreview(deps, id);
+  if (input.preview !== false) queueCommentPreview(deps, id, input.preview === 'public');
   writeReferences(deps, { thread: getThread(db, thread.id)!, commentId: id }, { id: input.creatorId, name: input.mask?.name ?? input.creatorName }, input.content);
   notifyThreadActivity(deps, {
     thread: getThread(db, thread.id)!, authorId: actorId ?? 0, authorName: input.mask?.name ?? input.creatorName, userIds: audience,

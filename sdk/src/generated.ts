@@ -274,6 +274,9 @@ export interface Operations {
   listGithubRepos: { input: { params: { ws: number } }; response: { object: "list"; data: ({ fullName: string; private: boolean })[]; nextCursor: null } };
   listChannelNotionDestinations: { input: { params: { ws: number } }; response: { object: "list"; data: ({ object: "notion_destination"; channelId: number; kind: "page" | "data_source"; id: string; title: string; setBy: (number) | (null); setAt: number })[]; nextCursor: null } };
   listNotionDestinations: { input: { params: { ws: number }; query?: { query?: string | number } }; response: { object: "list"; data: ({ kind: "page" | "data_source"; id: string; title: string })[]; nextCursor: null } };
+  listPrivateSites: { input: { params: { ws: number } }; response: { object: "list"; data: ({ object: "private_site"; id: number; workspaceId: number; name: string; origin: string; createdBy: (number) | (null); createdAt: number })[]; nextCursor: null } };
+  addPrivateSite: { input: { params: { ws: number }; body: { name: string; origin: string; token: string } }; response: { object: "private_site"; id: number; workspaceId: number; name: string; origin: string; createdBy: (number) | (null); createdAt: number } };
+  removePrivateSite: { input: { params: { ws: number; id: number } }; response: { ok: true } };
   listWordpressOrgPlugins: { input: { params: { ws: number } }; response: { object: "list"; data: ({ object: "wordpress_org_plugin"; id: number; workspaceId: number; channelId: number; slug: string; name: string; url: string; topics: boolean; reviews: boolean; paused: boolean; status: "ok" | "retrying" | "failing" | "gone" | "on_hold" | "paused"; onHold: ("author_removed" | "not_allowed" | "not_member" | "archived" | "read_only") | (null); checkedAt: (number) | (null); failingSince: (number) | (null); createdBy: (number) | (null); createdAt: number })[]; nextCursor: null } };
   addWordpressOrgPlugin: { input: { params: { ws: number }; body: { plugin: string; channelId: number; topics?: boolean; reviews?: boolean } }; response: { object: "wordpress_org_plugin"; id: number; workspaceId: number; channelId: number; slug: string; name: string; url: string; topics: boolean; reviews: boolean; paused: boolean; status: "ok" | "retrying" | "failing" | "gone" | "on_hold" | "paused"; onHold: ("author_removed" | "not_allowed" | "not_member" | "archived" | "read_only") | (null); checkedAt: (number) | (null); failingSince: (number) | (null); createdBy: (number) | (null); createdAt: number } };
   removeWordpressOrgPlugin: { input: { params: { ws: number; id: number } }; response: { ok: true } };
@@ -4279,6 +4282,56 @@ export const OPERATIONS: Record<OperationId, { method: 'GET' | 'POST' | 'PUT' | 
     ],
     "body": false,
     "list": true,
+    "scopes": [
+      "apps:admin"
+    ]
+  },
+  "listPrivateSites": {
+    "method": "GET",
+    "path": "/workspaces/{ws}/integrations/private-sites",
+    "params": [
+      "ws"
+    ],
+    "paramTypes": {
+      "ws": "integer"
+    },
+    "query": [],
+    "body": false,
+    "list": true,
+    "scopes": [
+      "apps:admin"
+    ]
+  },
+  "addPrivateSite": {
+    "method": "POST",
+    "path": "/workspaces/{ws}/integrations/private-sites",
+    "params": [
+      "ws"
+    ],
+    "paramTypes": {
+      "ws": "integer"
+    },
+    "query": [],
+    "body": true,
+    "list": false,
+    "scopes": [
+      "apps:admin"
+    ]
+  },
+  "removePrivateSite": {
+    "method": "DELETE",
+    "path": "/workspaces/{ws}/integrations/private-sites/{id}",
+    "params": [
+      "ws",
+      "id"
+    ],
+    "paramTypes": {
+      "ws": "integer",
+      "id": "integer"
+    },
+    "query": [],
+    "body": false,
+    "list": false,
     "scopes": [
       "apps:admin"
     ]

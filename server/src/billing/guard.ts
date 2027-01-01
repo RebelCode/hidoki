@@ -69,6 +69,7 @@ const ALLOWED_WHILE_READ_ONLY = ([
   ['DELETE', '/workspaces/:ws/webhooks/incoming/:id'],
   ['DELETE', '/workspaces/:ws/webhooks/outgoing/:id'],
   ['DELETE', '/workspaces/:ws/integrations/wordpress-org/plugins/:id'],
+  ['DELETE', '/workspaces/:ws/integrations/private-sites/:id'],
   ['DELETE', '/workspaces/:ws/integrations/github-events/repos/:id'],
   ['POST', '/channels/:id/join'],
   ['POST', '/channels/:id/leave'],

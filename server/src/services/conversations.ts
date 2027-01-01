@@ -234,6 +234,8 @@ export type PostOptions = {
   parts?: Part[];
   poll?: PollInput;
   pollStrict?: boolean;
+  // 'public' when its links are never fetched from a private site.
+  preview?: 'public';
 };
 
 export { authorStamp, type AuthorStamp } from './agents.ts';
@@ -258,11 +260,11 @@ function refuseBlockedDirectMessage(db: DB, conversationId: number, creator: num
 }
 
 // Looks up the message's first link after the current write commits and sends message.updated when its preview changes.
-export function queueMessagePreview(deps: Deps, messageId: number): void {
+export function queueMessagePreview(deps: Deps, messageId: number, publicOnly = false): void {
   queueLinkPreview(deps, 'message', messageId, () => {
     const row = one<MessageRow>(deps.db, 'SELECT * FROM conversation_messages WHERE id = ?', messageId);
     if (row && !row.deleted) deps.events.toConversation(row.conversation_id, 'message.updated', loadMessageJson(deps.db, row));
-  });
+  }, publicOnly);
 }
 
 export function postMessage(deps: Deps, given: PostOptions): MessageRow {
@@ -311,7 +313,7 @@ export function postMessage(deps: Deps, given: PostOptions): MessageRow {
   }
   emitWebhookEvent(db, { event: 'message.created', workspaceId: conv.workspace_id, conversationId: conv.id, data: json });
   notifyMessage(deps, row, o.mask ?? null);
-  queueMessagePreview(deps, row.id);
+  queueMessagePreview(deps, row.id, o.preview === 'public');
   return row;
 }
 

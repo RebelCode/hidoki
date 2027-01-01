@@ -52,6 +52,7 @@ import inbox from './routes/inbox.ts';
 import integrations from './routes/integrations.ts';
 import githubEvents, { githubReceiver } from './routes/github-events.ts';
 import wordpressOrg from './routes/wordpress-org.ts';
+import privateSites from './routes/private-sites.ts';
 import interactions from './routes/interactions.ts';
 import { inviteOperations } from './routes/invites.ts';
 import { deletionOperations } from './routes/deletion.ts';
@@ -102,7 +103,7 @@ import { serveWeb } from './static.ts';
 export const operations: RouteEntry[] = [...health, ...credentials, ...audit, ...eventRoutes, ...conversations, ...messages, ...search, ...inbox,
   ...webhookEndpoints, ...threads(), ...comments(), ...reactions(), ...transcript(), ...oauth, ...agents, ...runs, ...approvals, ...interactions,
   ...channelOperations(), ...people(), ...fileOperations, ...uploadOperations, ...mediaOperations, ...workspaceOperations(), ...groupOperations(), ...inviteOperations(), ...pushOperations(), ...meOperations(), ...deletionOperations(), ...signInOperations(), ...exportOperations, ...importOperations, ...jobRoutes,
-  ...syncOperations(), ...butler, ...shortcuts, ...notificationSettings, ...inboxSettings, ...emailInOperations(), ...integrations, ...wordpressOrg, ...githubEvents, ...safety,
+  ...syncOperations(), ...butler, ...shortcuts, ...notificationSettings, ...inboxSettings, ...emailInOperations(), ...integrations, ...wordpressOrg, ...githubEvents, ...privateSites, ...safety,
   ...scheduled(), ...saved(), ...polls(), ...recurring(), ...followUps()];
 
 export const routes: RouteModule[] = [auth, signin, webhooks, githubReceiver, signup, sync, emailInbound, billingRoutes];

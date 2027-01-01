@@ -28,6 +28,7 @@ import { commandHash } from '../services/approvals.ts';
 import { importRuntime } from '../routes/import.ts';
 import { insertJob } from '../services/jobs.ts';
 import { saveConnection } from '../integrations/connections.ts';
+import { savePrivateSite } from '../integrations/private-sites.ts';
 import { fakeWordpressOrg } from '../integrations/wporg.testkit.ts';
 import { fakeProviders, GH_TOKEN, NOTION_TOKEN, PAGE_ID } from '../integrations/integrations.testkit.ts';
 
@@ -474,6 +475,11 @@ const fixtures: Record<string, Fixture> = {
   },
   updateWordpressOrgPlugin: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/wordpress-org/plugins/${walkPlugin(s, n)}`, body: { paused: true } }),
   removeWordpressOrgPlugin: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/wordpress-org/plugins/${walkPlugin(s, n)}` }),
+  addPrivateSite: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/private-sites`, body: { name: 'Walk', origin: `https://walk-${n}.example.com`, token: 'made.up.token.for.walk' } }),
+  removePrivateSite: (s, n) => {
+    const site = savePrivateSite(s.t.db, { workspaceId: s.workspace.id, name: 'Walk', origin: `https://walked-${n}.example.com`, token: 'made.up.token.for.walk', userId: s.user.id });
+    return { path: `/workspaces/${s.workspace.id}/integrations/private-sites/${site.id}` };
+  },
   addGithubEventRepo: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/github-events/repos`, body: { repo: `acme/walk-${n}`, channelId: s.channelId } }),
   updateGithubEventRepo: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/github-events/repos/${walkRepo(s, n)}`, body: { paused: true } }),
   replaceGithubEventSecret: (s, n) => ({ path: `/workspaces/${s.workspace.id}/integrations/github-events/repos/${walkRepo(s, n)}/secret` }),

@@ -6,6 +6,7 @@ import type { FileRow } from '../db/rows.ts';
 import { LEGACY_EXPORT_FORMAT } from '../legacy.ts';
 import { canSeeChannel, canSeeConversation } from '../permissions.ts';
 import { safeFileName } from './files.ts';
+import { exportedPreview } from './link-preview.ts';
 import { hidesAuthor, redactReference } from './system-messages.ts';
 import { workspaceJson } from './serialize.ts';
 import { getWorkspace } from './workspaces.ts';
@@ -35,6 +36,7 @@ function toJson(row: Record<string, unknown>, omit: string[] = []): Record<strin
     if (JSON_COLUMNS.has(key) && typeof value === 'string') {
       try {
         v = JSON.parse(value);
+        if (key === 'link_preview') v = exportedPreview(v as Parameters<typeof exportedPreview>[0]);
       } catch {
         v = value;
       }

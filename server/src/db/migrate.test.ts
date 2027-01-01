@@ -14,6 +14,7 @@ const EXPECTED_TABLES = [
   'scheduled_posts', 'follow_ups', 'thread_user_state', 'threads', 'users', 'workspace_users', 'workspaces', 'thread_templates', 'recurring_threads',
   'polls', 'poll_options', 'poll_votes', 'wporg_plugins', 'wporg_subscriptions', 'wporg_posts',
   'github_subscriptions', 'github_items', 'github_deliveries',
+  'private_sites',
 ];
 
 test('migrate creates the full schema on an empty database', () => {
@@ -360,6 +361,19 @@ test('migration 118 adds the WordPress.org tables to an existing database, and t
     INSERT INTO wporg_posts (subscription_id, topic, published_at) VALUES (1, 'a', 0);
     DELETE FROM workspaces WHERE id = 1`);
   for (const table of ['wporg_subscriptions', 'wporg_posts']) assert.equal(all(db, `SELECT * FROM ${table}`).length, 0, table);
+});
+
+test('migration 120 adds the private sites table to an existing database, and its rows go with their team', () => {
+  const db = openDb(':memory:');
+  migrate(db);
+  db.exec('DROP TABLE private_sites; DELETE FROM schema_migrations WHERE version = 120');
+  assert.deepEqual(migrate(db).applied, [120]);
+  db.exec('DELETE FROM schema_migrations WHERE version = 120');
+  assert.deepEqual(migrate(db).applied, [120], 'running it again does no harm');
+  db.exec(`INSERT INTO workspaces (id, name, created_at) VALUES (1, 'W', 0);
+    INSERT INTO private_sites (workspace_id, name, origin, token_enc, created_at) VALUES (1, 'Desk', 'https://desk.example.com', 'x', 0);
+    DELETE FROM workspaces WHERE id = 1`);
+  assert.equal(all(db, 'SELECT * FROM private_sites').length, 0);
 });
 
 test('migration 130 adds the GitHub event tables to an existing database, and they go with their team and threads', () => {

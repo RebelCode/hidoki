@@ -241,10 +241,10 @@ export function publishThread(deps: Pick<Deps, 'db' | 'events'>, threadId: numbe
 }
 
 // Looks up the thread's first link after the current write commits and sends thread.updated when its preview changes.
-export function queueThreadPreview(deps: Deps, threadId: number): void {
+export function queueThreadPreview(deps: Deps, threadId: number, publicOnly = false): void {
   queueLinkPreview(deps, 'thread', threadId, () => {
     if (getThread(deps.db, threadId)) publishThread(deps, threadId, 'thread.updated');
-  });
+  }, publicOnly);
 }
 
 export function pushPreview(post: { content: string; parts?: string | null; attachments: string | null }): string {
@@ -304,8 +304,8 @@ export type PostInput = {
   poll?: PollInput;
   // False when a scheduled post goes out: its poll's closing time was checked when it was scheduled.
   pollStrict?: boolean;
-  // False when its links aren't to be fetched for a preview.
-  preview?: boolean;
+  // False when its links aren't to be fetched for a preview, 'public' when never from a private site.
+  preview?: boolean | 'public';
 };
 
 // The content and parts a new post stores, and its poll, checked before anything is written.
@@ -348,7 +348,7 @@ export function createThreadRecord(deps: Deps, given: PostInput & { channel: Cha
   });
   const thread = getThread(db, id)!;
   publishThread(deps, id, 'thread.created');
-  if (input.preview !== false) queueThreadPreview(deps, id);
+  if (input.preview !== false) queueThreadPreview(deps, id, input.preview === 'public');
   writeReferences(deps, { thread }, { id: input.creatorId, name: input.mask?.name ?? input.creatorName }, input.content);
   notifyThreadActivity(deps, {
     thread, authorId: actorId ?? 0, authorName: input.mask?.name ?? input.creatorName, userIds: audience,

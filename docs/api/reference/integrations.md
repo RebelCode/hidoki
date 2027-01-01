@@ -402,6 +402,71 @@ curl -X GET "$HIDOKI_URL/api/v1/workspaces/1/integrations/notion/destinations" \
 await hidoki.call('listNotionDestinations', { params: { ws: 1 } });
 ```
 
+## listPrivateSites
+
+The private sites whose links get a preview in this workspace (admins); tokens are never returned
+
+`GET /api/v1/workspaces/{ws}/integrations/private-sites` · scopes: `apps:admin`
+
+| Parameter | In | Type | |
+|---|---|---|---|
+| `ws` | path | integer | required |
+
+```sh
+curl -X GET "$HIDOKI_URL/api/v1/workspaces/1/integrations/private-sites" \
+  -H "Authorization: Bearer $HIDOKI_TOKEN" \
+  -H "Hidoki-Version: 2026-11-24"
+```
+
+```ts
+await hidoki.call('listPrivateSites', { params: { ws: 1 } });
+```
+
+## addPrivateSite
+
+Connect a site that needs a sign-in, so links to it get a preview (admins). The token goes to that exact origin only, is stored encrypted and never shown again
+
+`POST /api/v1/workspaces/{ws}/integrations/private-sites` · scopes: `apps:admin`
+
+| Parameter | In | Type | |
+|---|---|---|---|
+| `ws` | path | integer | required |
+
+Body fields: `name` (required), `origin` (required), `token` (required)
+
+```sh
+curl -X POST "$HIDOKI_URL/api/v1/workspaces/1/integrations/private-sites" \
+  -H "Authorization: Bearer $HIDOKI_TOKEN" \
+  -H "Hidoki-Version: 2026-11-24" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Help desk","origin":"https://desk.example.com","token":"tokenxxxxxxxxxxxxxxx"}'
+```
+
+```ts
+await hidoki.call('addPrivateSite', { params: { ws: 1 }, body: {"name":"Help desk","origin":"https://desk.example.com","token":"tokenxxxxxxxxxxxxxxx"} });
+```
+
+## removePrivateSite
+
+Disconnect a private site (admins) and delete its token. Previews already on posts stay
+
+`DELETE /api/v1/workspaces/{ws}/integrations/private-sites/{id}` · scopes: `apps:admin`
+
+| Parameter | In | Type | |
+|---|---|---|---|
+| `ws` | path | integer | required |
+| `id` | path | integer | required |
+
+```sh
+curl -X DELETE "$HIDOKI_URL/api/v1/workspaces/1/integrations/private-sites/1" \
+  -H "Authorization: Bearer $HIDOKI_TOKEN" \
+  -H "Hidoki-Version: 2026-11-24"
+```
+
+```ts
+await hidoki.call('removePrivateSite', { params: { ws: 1, id: 1 } });
+```
+
 ## listWordpressOrgPlugins
 
 The WordPress.org plugins whose support topics and reviews go to a channel, and how their last check went. Admins see all of them, a member their own

@@ -5,6 +5,7 @@ import { BRAND } from '../brand.ts';
 import { notFound } from '../errors.ts';
 import { committed, jsonParse, now, one, run, type DB } from '../db/db.ts';
 import type { Deps } from '../http.ts';
+import { privateSiteFor, siteToken, type PrivateSiteRow } from '../integrations/private-sites.ts';
 import { RateLimiter, Semaphore } from '../ratelimit.ts';
 import { httpUrl, nextIn, stripTags } from './content.ts';
 import type { Transport, UpstreamResponse } from './image-proxy.ts';
@@ -15,6 +16,8 @@ import { checkOutboundUrl, hostOf, pinnedLookup, resolvePinned, systemLookup, ty
 // URL and stores a copy on the post, so readers' devices never contact the linked site.
 // Redirects are followed by hand, at most three, each one checked again. Nothing about the author
 // goes upstream: no cookie, no Referer, a fixed User-Agent.
+// A link to one of the workspace's private sites (integrations/private-sites.ts) is fetched with the
+// site's token instead. What comes back stays in that workspace: it never touches the shared cache.
 
 // The card under a post for its first link. imageUrl is the page's own image: clients load it through /media/proxy.
 export const linkPreviewSchema = () => z.object({
@@ -22,7 +25,9 @@ export const linkPreviewSchema = () => z.object({
 }).nullable();
 
 export type LinkPreview = { url: string; title: string; description: string | null; siteName: string; imageUrl: string | null };
-type Stored = (LinkPreview & { hidden?: false }) | { url: string; hidden: true };
+// private marks one fetched with a private site's token. Removing it keeps its details, since the
+// shared cache doesn't have them to restore.
+type Stored = (LinkPreview & { private?: true; hidden?: boolean }) | { url: string; private?: undefined; hidden: true };
 export type PostKind = 'thread' | 'comment' | 'message';
 
 export const PREVIEW_MAX_BYTES = 512 * 1024;
@@ -32,6 +37,8 @@ const MAX_URL_LENGTH = 2048;
 const TITLE_MAX = 200;
 const DESCRIPTION_MAX = 300;
 const FRESH_SECONDS = { ok: 7 * 86_400, none: 7 * 86_400, error: 86_400 } as const;
+// Private pages, such as a ticket, change more often than public ones.
+export const PRIVATE_FRESH_SECONDS = 10 * 60;
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const HTML_TYPES = new Set(['text/html', 'application/xhtml+xml']);
 
@@ -277,22 +284,24 @@ export const previewNet: { lookup: Lookup; transport: Transport; timeoutMs: numb
 
 export type FetchResult = { status: 'ok'; preview: LinkPreview } | { status: 'none' | 'error' };
 
-// One page through the SSRF guard: every hop is checked and pinned before it's requested.
-export async function fetchPreview(raw: string, opts: { allowHttp: boolean }, net = previewNet): Promise<FetchResult> {
+// One page through the SSRF guard: every hop is checked and pinned before it's requested. With a
+// token there is only one hop, so the token never goes anywhere but the address given.
+export async function fetchPreview(raw: string, opts: { allowHttp: boolean; token?: string }, net = previewNet): Promise<FetchResult> {
   const signal = AbortSignal.timeout(net.timeoutMs);
   const expired = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true }));
   expired.catch(() => {});
+  const headers: Record<string, string> = opts.token ? { ...UPSTREAM_HEADERS, authorization: `Bearer ${opts.token}` } : UPSTREAM_HEADERS;
   const within = <T>(p: Promise<T>) => Promise.race([p, expired]);
   try {
     let url = checkOutboundUrl(raw, { allowHttp: opts.allowHttp });
     url.hash = '';
     for (let hop = 0; ; hop++) {
       const pin: Addr = await within(resolvePinned(url, net.lookup));
-      const res: UpstreamResponse = await within(net.transport({ url, pin, headers: { ...UPSTREAM_HEADERS }, signal }));
+      const res: UpstreamResponse = await within(net.transport({ url, pin, headers: { ...headers }, signal }));
       if (REDIRECTS.has(res.status)) {
         res.destroy();
         const location = res.headers.location;
-        if (!location || hop >= MAX_REDIRECTS) return { status: 'error' };
+        if (!location || opts.token || hop >= MAX_REDIRECTS) return { status: 'error' };
         url = checkOutboundUrl(new URL(location, url).href, { allowHttp: opts.allowHttp });
         continue;
       }
@@ -342,6 +351,16 @@ export function cachedPreview(db: DB, url: string): LinkPreview | null {
 export const previewLimits = { slots: new Semaphore(4, 200), perWorkspace: new RateLimiter(120, 60 * 60_000) };
 const inflight = new Map<string, Promise<LinkPreview | null | undefined>>();
 
+async function fetchInSlot(deps: Pick<Deps, 'config'>, url: string, net: typeof previewNet, token?: string): Promise<FetchResult | undefined> {
+  const release = await previewLimits.slots.acquire();
+  if (!release) return undefined;
+  try {
+    return await fetchPreview(url, { allowHttp: deps.config.allowHttpWebhooks, token }, net);
+  } finally {
+    release();
+  }
+}
+
 // The page's details from the cache, or from the page when the cache has nothing fresh. Undefined
 // when the fetch was skipped (out of budget), so nothing is written.
 export async function previewFor(deps: Pick<Deps, 'db' | 'config'>, url: string, workspaceId: number, net = previewNet): Promise<LinkPreview | null | undefined> {
@@ -352,19 +371,14 @@ export async function previewFor(deps: Pick<Deps, 'db' | 'config'>, url: string,
   if (running) return running;
   if (!previewLimits.perWorkspace.hit('link-preview', String(workspaceId))) return undefined;
   const task = (async () => {
-    const release = await previewLimits.slots.acquire();
-    if (!release) return undefined;
-    try {
-      const result = await fetchPreview(url, { allowHttp: deps.config.allowHttpWebhooks }, net);
-      const p = result.status === 'ok' ? result.preview : null;
-      run(deps.db, `INSERT INTO link_previews (url, status, title, description, site_name, image_url, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(url) DO UPDATE SET status = excluded.status, title = excluded.title, description = excluded.description,
-          site_name = excluded.site_name, image_url = excluded.image_url, fetched_at = excluded.fetched_at`,
-      key, result.status, p?.title ?? null, p?.description ?? null, p?.siteName ?? null, p?.imageUrl ?? null, now());
-      return p ? { ...p, url } : null;
-    } finally {
-      release();
-    }
+    const result = await fetchInSlot(deps, url, net);
+    if (!result) return undefined;
+    const p = result.status === 'ok' ? result.preview : null;
+    run(deps.db, `INSERT INTO link_previews (url, status, title, description, site_name, image_url, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(url) DO UPDATE SET status = excluded.status, title = excluded.title, description = excluded.description,
+        site_name = excluded.site_name, image_url = excluded.image_url, fetched_at = excluded.fetched_at`,
+    key, result.status, p?.title ?? null, p?.description ?? null, p?.siteName ?? null, p?.imageUrl ?? null, now());
+    return p ? { ...p, url } : null;
   })();
   inflight.set(key, task);
   try {
@@ -372,6 +386,30 @@ export async function previewFor(deps: Pick<Deps, 'db' | 'config'>, url: string,
   } finally {
     inflight.delete(key);
   }
+}
+
+// Private pages fetched in the last few minutes, or being fetched now, in memory only. The key holds
+// the workspace and the sealed token, so nothing is shared between workspaces and a site that's
+// connected again starts afresh.
+const privatePages = new WeakMap<DB, Map<string, { until: number; page: Promise<LinkPreview | null | undefined> }>>();
+
+export async function privatePreviewFor(deps: Pick<Deps, 'db' | 'config'>, site: PrivateSiteRow, url: string, net = previewNet): Promise<LinkPreview | null | undefined> {
+  const { db } = deps;
+  const pages = privatePages.get(db) ?? new Map();
+  privatePages.set(db, pages);
+  for (const [k, p] of pages) if (p.until <= now()) pages.delete(k);
+  const key = `${site.workspace_id} ${site.token_enc} ${normalizeUrl(url)}`;
+  const known = pages.get(key);
+  if (known) return known.page;
+  const token = siteToken(db, site);
+  if (!token) return null;
+  if (!previewLimits.perWorkspace.hit('link-preview', String(site.workspace_id))) return undefined;
+  const page = fetchInSlot(deps, url, net, token).then((result) => result && (result.status === 'ok' ? result.preview : null));
+  pages.set(key, { until: now() + PRIVATE_FRESH_SECONDS, page });
+  const found = await page;
+  // Only a page that was read is kept: a site that's being set up is tried again with the next post.
+  if (!found) pages.delete(key);
+  return found;
 }
 
 // ---- Posts ----
@@ -389,9 +427,16 @@ export function linkPreviewJson(raw: string | null | undefined, on: boolean): Li
   return { url: q.url, title: q.title, description: q.description ?? null, siteName: q.siteName || siteOf(q.url), imageUrl: q.imageUrl ?? null };
 }
 
+// What an export carries: a removed preview is only its link, as in the app.
+export function exportedPreview(stored: Stored | null): object | null {
+  if (!stored) return null;
+  const { private: _, ...preview } = stored;
+  return stored.hidden ? { url: stored.url, hidden: true } : preview;
+}
+
 export const storedPreview = (raw: string | null | undefined): Stored | null => jsonParse<Stored | null>(raw ?? null, null);
 
-type PostRow = { id: number; workspace_id: number; content: string; attachments: string; deleted: number; system_message: string | null; link_preview?: string | null };
+type PostRow = { id: number; workspace_id: number; creator: number | null; mask: string | null; content: string; attachments: string; deleted: number; system_message: string | null; link_preview?: string | null };
 
 const loadPost = (db: DB, kind: PostKind, id: number) => one<PostRow>(db, `SELECT * FROM ${TABLES[kind]} WHERE id = ?`, id);
 
@@ -404,6 +449,12 @@ export function setPostPreview(db: DB, kind: PostKind, id: number, value: Stored
   run(db, `UPDATE ${TABLES[kind]} SET link_preview = ? WHERE id = ?`, value ? JSON.stringify(value) : null, id);
 }
 
+// Whether a private site may be read for this post: a person who is a member or an admin wrote it.
+// Guests, agents, webhooks and other integrations could otherwise use the connection to read its pages.
+const writtenByMember = (db: DB, row: PostRow): boolean => !row.mask && !!one(db,
+  `SELECT 1 FROM users u JOIN workspace_users wu ON wu.user_id = u.id AND wu.workspace_id = ?
+   WHERE u.id = ? AND u.kind = 'human' AND u.removed = 0 AND wu.removed = 0 AND wu.role IN ('USER', 'ADMIN')`, row.workspace_id, row.creator);
+
 export type PreviewPublisher = (kind: PostKind, id: number) => void;
 
 const pending = new Set<Promise<void>>();
@@ -415,16 +466,17 @@ export async function linkPreviewsIdle(): Promise<void> {
 
 // After the write that created or edited a post commits, look up its first link off the request,
 // store what was found and send the post's normal update event. A restart drops queued work; the
-// post just has no card.
-export function queueLinkPreview(deps: Pick<Deps, 'db' | 'config'>, kind: PostKind, id: number, publish: PreviewPublisher, net = previewNet): void {
+// post just has no card. publicOnly is for posts whose author isn't certain (mail): they never
+// reach a private site.
+export function queueLinkPreview(deps: Pick<Deps, 'db' | 'config'>, kind: PostKind, id: number, publish: PreviewPublisher, publicOnly = false): void {
   if (!deps.config.linkPreviews) return;
-  const task = committed(deps.db).then((ok) => (ok ? new Promise<void>((resolve) => setImmediate(resolve)).then(() => refreshPreview(deps, kind, id, publish, net)) : undefined))
+  const task = committed(deps.db).then((ok) => (ok ? new Promise<void>((resolve) => setImmediate(resolve)).then(() => refreshPreview(deps, kind, id, publish, publicOnly)) : undefined))
     .catch(() => {});
   pending.add(task);
   void task.finally(() => pending.delete(task));
 }
 
-export async function refreshPreview(deps: Pick<Deps, 'db' | 'config'>, kind: PostKind, id: number, publish: PreviewPublisher, net = previewNet): Promise<void> {
+export async function refreshPreview(deps: Pick<Deps, 'db' | 'config'>, kind: PostKind, id: number, publish: PreviewPublisher, publicOnly = false): Promise<void> {
   const { db, config } = deps;
   if (!db.isOpen) return;
   const row = loadPost(db, kind, id);
@@ -441,7 +493,8 @@ export async function refreshPreview(deps: Pick<Deps, 'db' | 'config'>, kind: Po
   }
   // Same link as before: keep what's there, shown or removed.
   if (current && current.url === url) return;
-  const found = await previewFor(deps, url, row.workspace_id, net);
+  const site = !publicOnly && writtenByMember(db, row) ? privateSiteFor(db, row.workspace_id, url) : undefined;
+  const found = site ? await privatePreviewFor(deps, site, url) : await previewFor(deps, url, row.workspace_id);
   if (!db.isOpen || found === undefined) return;
   const fresh = loadPost(db, kind, id);
   // Deleted, edited to another link, or previews turned off while the page was fetched.
@@ -449,23 +502,28 @@ export async function refreshPreview(deps: Pick<Deps, 'db' | 'config'>, kind: Po
   const before = fresh.link_preview ?? null;
   // Another task already stored (or someone removed) this link's preview.
   if (storedPreview(before)?.url === url) return;
-  const value = found ? { ...found, url } : null;
+  const value: Stored | null = found ? { ...found, url, ...(site && { private: true }) } : null;
   if (before === (value ? JSON.stringify(value) : null)) return;
   setPostPreview(db, kind, id, value);
   publish(kind, id);
 }
 
-// Remove a post's preview for everyone, or bring a removed one back from the cache. The caller
-// checks who may and sends the update.
+// Remove a post's preview for everyone, or bring a removed one back from the cache (a private one
+// from the post itself). The caller checks who may and sends the update.
 export function changePostPreview(db: DB, kind: PostKind, id: number, action: 'remove' | 'restore'): void {
   const row = loadPost(db, kind, id);
   const stored = storedPreview(row?.link_preview);
   if (!row || !stored) throw notFound('This post has no link preview');
   if (action === 'remove') {
-    if (!stored.hidden) setPostPreview(db, kind, id, { url: stored.url, hidden: true });
+    if (!stored.hidden) setPostPreview(db, kind, id, stored.private ? { ...stored, hidden: true } : { url: stored.url, hidden: true });
     return;
   }
   if (!stored.hidden) return;
+  if (stored.private) {
+    const { hidden: _, ...shown } = stored;
+    setPostPreview(db, kind, id, shown);
+    return;
+  }
   const p = cachedPreview(db, stored.url);
   if (!p) throw notFound('This link preview is no longer available');
   setPostPreview(db, kind, id, p);

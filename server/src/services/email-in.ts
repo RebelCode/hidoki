@@ -182,20 +182,21 @@ function canPost(db: DB, target: AddressRow, userId: number): boolean {
   return !!ch && ch.workspace_id === target.workspace_id && !ch.archived && canSeeChannel(db, userId, cid);
 }
 
+// Mail can carry someone else's From address, so its links never reach a private site.
 function post(deps: Deps, target: AddressRow, user: { id: number; name: string }, content: string, mail: ParsedMail, files: { fileId: string }[]): number {
   const { db } = deps;
   if (target.kind === 'thread') {
     const thread = getThread(db, target.target_id)!;
-    return createCommentRecord(deps, { content, attachments: files, creatorId: user.id, creatorName: user.name, thread }).id;
+    return createCommentRecord(deps, { content, attachments: files, creatorId: user.id, creatorName: user.name, thread, preview: 'public' }).id;
   }
   if (target.kind === 'channel') {
     const channel = one<ChannelRow>(db, 'SELECT * FROM channels WHERE id = ?', target.target_id)!;
     const firstLine = content.split('\n').find((l) => l.trim()) ?? '';
     const title = (cleanSubject(mail.subject) || firstLine.trim() || 'No subject').slice(0, 300);
-    return createThreadRecord(deps, { content, attachments: files, creatorId: user.id, creatorName: user.name, channel, title }).id;
+    return createThreadRecord(deps, { content, attachments: files, creatorId: user.id, creatorName: user.name, channel, title, preview: 'public' }).id;
   }
   const attachments = normalizeAttachments(db, target.workspace_id, files);
-  return postMessage(deps, { conversationId: target.target_id, creator: user.id, content, attachments, markReadFor: user.id }).id;
+  return postMessage(deps, { conversationId: target.target_id, creator: user.id, content, attachments, markReadFor: user.id, preview: 'public' }).id;
 }
 
 export function addressRow(db: DB, kind: EmailInKind, targetId: number): AddressRow | undefined {

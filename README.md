@@ -18,6 +18,7 @@
 - GitHub issues and Notion pages from a thread, connected by an admin under Integrations
 - Pull requests, reviews, issues, releases and failed builds of a GitHub repository, each item as a thread in the channel you pick ([docs/github-events.md](docs/github-events.md))
 - New WordPress.org support topics and reviews of a plugin, each as a thread in the channel you pick ([docs/wordpress-org.md](docs/wordpress-org.md))
+- Link previews, also for sites that need a sign-in, such as a help desk ([docs/private-sites.md](docs/private-sites.md))
 - File uploads, visible only to people who can see the post they're attached to
 - Realtime updates over WebSocket
 - Incoming and outgoing webhooks, API tokens and a REST API
